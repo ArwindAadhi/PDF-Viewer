@@ -1,0 +1,203 @@
+{
+  "timestampUtc": "2026-12-06T17:45:51.581297Z",
+  "os": "windows",
+  "osVersion": "\"Windows 10 Home Single Language\" 10.0 (Build 26300)",
+  "processors": 6,
+  "buildMode": "release",
+  "trialsPerFixture": 5,
+  "fixtures": [
+    {
+      "name": "ordinary",
+      "fileName": "01_ordinary.pdf",
+      "fileSizeMB": 0.007565498352050781,
+      "pageCount": 12,
+      "cold": {
+        "openMsMedian": 1.029,
+        "openMsP95": 1.747,
+        "ttfpMsMedian": 35.632,
+        "ttfpMsP95": 224.725,
+        "highResMsMedian": 58.451,
+        "highResMsP95": 243.484,
+        "navMsMedian": 22.372,
+        "navMsP95": 93.926
+      },
+      "warm": {
+        "ttfpMsMedian": 0.001,
+        "ttfpMsP95": 0.003,
+        "navMsMedian": 0.0,
+        "navMsP95": 0.053
+      },
+      "rssMbMedian": 116.8515625,
+      "cacheMb": 3.55224609375
+    },
+    {
+      "name": "large_1000plus",
+      "fileName": "02_large_1200p.pdf",
+      "fileSizeMB": 0.5870361328125,
+      "pageCount": 1200,
+      "cold": {
+        "openMsMedian": 1.919,
+        "openMsP95": 2.05,
+        "ttfpMsMedian": 24.327,
+        "ttfpMsP95": 48.154,
+        "highResMsMedian": 32.927,
+        "highResMsP95": 175.881,
+        "navMsMedian": 58.487,
+        "navMsP95": 78.694
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.002,
+        "navMsMedian": 0.032,
+        "navMsP95": 0.064
+      },
+      "rssMbMedian": 128.74609375,
+      "cacheMb": 3.55224609375
+    },
+    {
+      "name": "huge_100mb",
+      "fileName": "03_huge_110mb.pdf",
+      "fileSizeMB": 112.53027534484863,
+      "pageCount": 60,
+      "cold": {
+        "openMsMedian": 1.889,
+        "openMsP95": 3.758,
+        "ttfpMsMedian": 15.257,
+        "ttfpMsP95": 28.372,
+        "highResMsMedian": 29.04,
+        "highResMsP95": 48.264,
+        "navMsMedian": 52.348,
+        "navMsP95": 62.668
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.004,
+        "navMsMedian": 0.003,
+        "navMsP95": 0.011
+      },
+      "rssMbMedian": 135.734375,
+      "cacheMb": 3.55224609375
+    },
+    {
+      "name": "scanned_image_only",
+      "fileName": "04_scanned_image_only.pdf",
+      "fileSizeMB": 0.035925865173339844,
+      "pageCount": 20,
+      "cold": {
+        "openMsMedian": 0.762,
+        "openMsP95": 0.922,
+        "ttfpMsMedian": 24.982,
+        "ttfpMsP95": 25.757,
+        "highResMsMedian": 44.143,
+        "highResMsP95": 45.687,
+        "navMsMedian": 15.517,
+        "navMsP95": 16.501
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.004,
+        "navMsMedian": 0.004,
+        "navMsP95": 0.008
+      },
+      "rssMbMedian": 149.2578125,
+      "cacheMb": 3.88641357421875
+    },
+    {
+      "name": "linearized",
+      "fileName": "05_linearized.pdf",
+      "fileSizeMB": 0.019529342651367188,
+      "pageCount": 40,
+      "cold": {
+        "openMsMedian": 1.027,
+        "openMsP95": 1.176,
+        "ttfpMsMedian": 7.494,
+        "ttfpMsP95": 13.145,
+        "highResMsMedian": 15.56,
+        "highResMsP95": 20.741,
+        "navMsMedian": 4.097,
+        "navMsP95": 4.271
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.001,
+        "navMsMedian": 0.001,
+        "navMsP95": 0.003
+      },
+      "rssMbMedian": 147.16796875,
+      "cacheMb": 3.55224609375
+    },
+    {
+      "name": "non_linearized",
+      "fileName": "06_non_linearized.pdf",
+      "fileSizeMB": 0.0194854736328125,
+      "pageCount": 40,
+      "cold": {
+        "openMsMedian": 0.994,
+        "openMsP95": 1.034,
+        "ttfpMsMedian": 8.605,
+        "ttfpMsP95": 10.505,
+        "highResMsMedian": 15.778,
+        "highResMsP95": 17.59,
+        "navMsMedian": 3.901,
+        "navMsP95": 4.313
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.004,
+        "navMsMedian": 0.002,
+        "navMsP95": 0.006
+      },
+      "rssMbMedian": 148.35546875,
+      "cacheMb": 3.55224609375
+    },
+    {
+      "name": "password_protected",
+      "fileName": "07_password_protected.pdf",
+      "fileSizeMB": 0.0029926300048828125,
+      "pageCount": 5,
+      "cold": {
+        "openMsMedian": 1.259,
+        "openMsP95": 1.946,
+        "ttfpMsMedian": 10.031,
+        "ttfpMsP95": 11.963,
+        "highResMsMedian": 17.033,
+        "highResMsP95": 19.087,
+        "navMsMedian": 2.593,
+        "navMsP95": 2.667
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.001,
+        "navMsMedian": 0.001,
+        "navMsP95": 0.002
+      },
+      "rssMbMedian": 149.59765625,
+      "cacheMb": 3.55224609375
+    },
+    {
+      "name": "damaged_xref",
+      "fileName": "08_damaged_xref.pdf",
+      "fileSizeMB": 0.004117012023925781,
+      "pageCount": 8,
+      "cold": {
+        "openMsMedian": 1.087,
+        "openMsP95": 1.127,
+        "ttfpMsMedian": 9.865,
+        "ttfpMsP95": 13.255,
+        "highResMsMedian": 16.898,
+        "highResMsP95": 20.732,
+        "navMsMedian": 2.702,
+        "navMsP95": 2.859
+      },
+      "warm": {
+        "ttfpMsMedian": 0.0,
+        "ttfpMsP95": 0.001,
+        "navMsMedian": 0.0,
+        "navMsP95": 0.001
+      },
+      "rssMbMedian": 150.71484375,
+      "cacheMb": 3.55224609375
+    }
+  ],
+  "engineInitMs": 4.219
+}
