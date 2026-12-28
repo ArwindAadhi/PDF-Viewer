@@ -1,0 +1,11 @@
+import { launch, sleep } from "./driver.mjs";
+const a = await launch({ name: "smoke", port: 9331 });
+console.log("start ms", Math.round(a.startMs));
+await a.shot("home");
+await a.open(a.file("11_text_100p.pdf"));
+await a.painted();
+await sleep(600);
+await a.shot("reader");
+console.log(await a.page.evaluate(() => window.offlinepdf.timings));
+console.log("errors", a.errors);
+await a.close();

@@ -10,8 +10,14 @@ tauri-build = "2.8"
 
 [dependencies]
 pdf-engine = { path = "../crates/pdf-engine" }
+document-core = { path = "../crates/document-core" }
+document-storage = { path = "../crates/document-storage" }
 tauri = "2.13"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2.5"
 serde.workspace = true
 serde_json.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp", "gif", "rayon"] }
+blake3 = "1"
+open = "5"
+trash = "5"

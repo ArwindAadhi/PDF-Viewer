@@ -80,8 +80,18 @@ api! {
     FPDFPage_GetAnnot: fn(Ptr, c_int) -> Ptr;
     FPDFPage_CloseAnnot: fn(Ptr);
     FPDFAnnot_GetStringValue: fn(Ptr, *const c_char, *mut c_ushort, c_ulong) -> c_ulong;
+    FPDFAnnot_GetSubtype: fn(Ptr) -> c_int;
+    FPDFAnnot_GetRect: fn(Ptr, *mut RectF) -> c_int;
     FPDFAnnot_GetFlags: fn(Ptr) -> c_int;
     FPDFAnnot_SetFlags: fn(Ptr, c_int) -> c_int;
+    FPDFAnnot_GetFormFieldType: fn(Ptr, Ptr) -> c_int;
+    FPDFAnnot_GetFormFieldFlags: fn(Ptr, Ptr) -> c_int;
+    FPDFAnnot_GetFormFieldName: fn(Ptr, Ptr, *mut c_ushort, c_ulong) -> c_ulong;
+    FPDFAnnot_GetFormFieldValue: fn(Ptr, Ptr, *mut c_ushort, c_ulong) -> c_ulong;
+    FPDFAnnot_GetFormFieldExportValue: fn(Ptr, Ptr, *mut c_ushort, c_ulong) -> c_ulong;
+    FPDFAnnot_GetOptionCount: fn(Ptr, Ptr) -> c_int;
+    FPDFAnnot_GetOptionLabel: fn(Ptr, Ptr, c_int, *mut c_ushort, c_ulong) -> c_ulong;
+    FPDFAnnot_IsChecked: fn(Ptr, Ptr) -> c_int;
     FPDF_GetPageBoundingBox: fn(Ptr, *mut RectF) -> c_int;
     FPDFDOC_InitFormFillEnvironment: fn(Ptr, *mut FormFillInfo) -> Ptr;
     FPDFDOC_ExitFormFillEnvironment: fn(Ptr);

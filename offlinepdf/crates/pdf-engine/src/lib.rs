@@ -73,6 +73,33 @@ pub struct Link {
     pub uri: Option<String>,
 }
 
+/// `subtype` uses PDFium's FPDF_ANNOT_* numbers (2 link, 20 widget, 16 popup).
+#[derive(Clone, Debug, Serialize)]
+pub struct AnnotInfo {
+    pub index: u32,
+    pub name: String,
+    pub subtype: i32,
+    pub contents: String,
+    pub author: String,
+    /// this app's own editable description, if it wrote the annotation
+    pub data: String,
+    pub rect: [f32; 4],
+    pub flags: i32,
+    pub field: Option<FieldInfo>,
+}
+
+/// `kind` uses PDFium's FPDF_FORMFIELD_* numbers (1 button, 2 check box, 3 radio, 4 combo, 5 list, 6 text, 7 signature).
+#[derive(Clone, Debug, Serialize)]
+pub struct FieldInfo {
+    pub name: String,
+    pub kind: i32,
+    pub value: String,
+    pub flags: i32,
+    pub options: Vec<String>,
+    pub checked: bool,
+    pub export: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct PageText {
     pub chars: Vec<char>,
@@ -107,7 +134,7 @@ pub struct RenderSpec {
     pub crop: Option<[f32; 4]>,
     /// stop after this long and return what has been drawn so far
     pub budget: Option<Duration>,
-    /// annotation /NM names the caller draws itself
+    /// annotations to leave out, as "nm" or "#index"
     pub hide_annots: Vec<String>,
     pub draw_annots: bool,
 }
@@ -153,6 +180,7 @@ pub const MAX_PIXELS: u64 = 120_000_000;
 const BGR: i32 = 2;
 const ANNOT_FLAG: i32 = 0x01;
 const HIDDEN: i32 = 2;
+const WIDGET: i32 = 20;
 
 /// Positional file reader with a small block cache; never holds the whole file in memory.
 struct Source {
@@ -409,9 +437,7 @@ impl Ctx {
             };
             let stride = (w as usize * 3 + 3) & !3;
             let mut data = vec![0xFFu8; stride * h as usize];
-            if !spec.hide_annots.is_empty() {
-                c.hide(page, &spec.hide_annots);
-            }
+            let hidden = c.hide(page, &spec.hide_annots);
             let bmp = unsafe { (c.api.FPDFBitmap_CreateEx)(w as i32, h as i32, BGR, data.as_mut_ptr() as _, stride as i32) };
             if bmp.is_null() {
                 return Err(PdfError::Engine("bitmap".into()));
@@ -438,6 +464,9 @@ impl Ctx {
             if status == 3 {
                 outcome = Err(PdfError::Engine("render failed".into()));
             }
+            for (i, flags) in hidden {
+                c.set_flags(page, i, flags);
+            }
             unsafe {
                 (c.api.FPDF_RenderPage_Close)(page);
                 if !form.is_null() && matches!(outcome, Ok(true)) {
@@ -449,24 +478,56 @@ impl Ctx {
         })
     }
 
-    fn hide(&self, page: Ptr, names: &[String]) {
-        let a = &self.api;
+    /// Hides annotations for one render and returns their previous flags.
+    fn hide(&self, page: Ptr, names: &[String]) -> Vec<(i32, i32)> {
+        let mut out = vec![];
+        if names.is_empty() {
+            return out;
+        }
+        for (i, a) in self.raw_annots(page, std::ptr::null_mut()) {
+            if names.contains(&format!("#{i}")) || (!a.name.is_empty() && names.contains(&a.name)) {
+                out.push((i, a.flags));
+                self.set_flags(page, i, a.flags | HIDDEN);
+            }
+        }
+        out
+    }
+    fn set_flags(&self, page: Ptr, index: i32, flags: i32) {
         unsafe {
-            for i in 0..(a.FPDFPage_GetAnnotCount)(page) {
+            let an = (self.api.FPDFPage_GetAnnot)(page, index);
+            if !an.is_null() {
+                (self.api.FPDFAnnot_SetFlags)(an, flags);
+                (self.api.FPDFPage_CloseAnnot)(an);
+            }
+        }
+    }
+    fn raw_annots(&self, page: Ptr, form: Ptr) -> Vec<(i32, AnnotInfo)> {
+        let a = &self.api;
+        let mut out = vec![];
+        unsafe {
+            for i in 0..(a.FPDFPage_GetAnnotCount)(page).min(20_000) {
                 let an = (a.FPDFPage_GetAnnot)(page, i);
                 if an.is_null() {
                     continue;
                 }
-                let nm = utf16(|b, n| (a.FPDFAnnot_GetStringValue)(an, c"NM".as_ptr(), b as _, n));
-                if names.contains(&nm) {
-                    let f = (a.FPDFAnnot_GetFlags)(an);
-                    if f & HIDDEN == 0 {
-                        (a.FPDFAnnot_SetFlags)(an, f | HIDDEN);
-                    }
-                }
+                let get = |k: &std::ffi::CStr| utf16(|b, n| (a.FPDFAnnot_GetStringValue)(an, k.as_ptr(), b as _, n));
+                let mut r = RectF::default();
+                (a.FPDFAnnot_GetRect)(an, &mut r);
+                let subtype = (a.FPDFAnnot_GetSubtype)(an);
+                let field = (subtype == WIDGET && !form.is_null()).then(|| FieldInfo {
+                    name: utf16(|b, n| (a.FPDFAnnot_GetFormFieldName)(form, an, b, n)),
+                    kind: (a.FPDFAnnot_GetFormFieldType)(form, an),
+                    value: utf16(|b, n| (a.FPDFAnnot_GetFormFieldValue)(form, an, b, n)),
+                    flags: (a.FPDFAnnot_GetFormFieldFlags)(form, an),
+                    options: (0..(a.FPDFAnnot_GetOptionCount)(form, an).clamp(0, 2000)).map(|k| utf16(|b, n| (a.FPDFAnnot_GetOptionLabel)(form, an, k, b, n))).collect(),
+                    checked: (a.FPDFAnnot_IsChecked)(form, an) != 0,
+                    export: utf16(|b, n| (a.FPDFAnnot_GetFormFieldExportValue)(form, an, b, n)),
+                });
+                out.push((i, AnnotInfo { index: i as u32, name: get(c"NM"), subtype, contents: get(c"Contents"), author: get(c"T"), data: get(c"OfflinePDF"), rect: [r.left, r.bottom, r.right, r.top], flags: (a.FPDFAnnot_GetFlags)(an), field }));
                 (a.FPDFPage_CloseAnnot)(an);
             }
         }
+        out
     }
 
     /// Runs queued jobs that outrank the one in progress.
@@ -739,6 +800,12 @@ impl Engine {
     }
     pub fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>> {
         self.call(prio::NEARBY, move |c| c.links(id, page))
+    }
+    pub fn annots(&self, id: DocId, page: u32) -> Result<Vec<AnnotInfo>> {
+        self.call(prio::NEARBY, move |c| {
+            let form = c.form(id);
+            c.with_page(id, page, |c, p| Ok(c.raw_annots(p, form).into_iter().map(|a| a.1).collect()))
+        })
     }
     pub fn info(&self, id: DocId) -> Result<DocInfo> {
         self.call(prio::INTERACTIVE, move |c| c.info(id))

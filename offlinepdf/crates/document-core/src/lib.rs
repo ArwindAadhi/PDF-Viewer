@@ -1,0 +1,5 @@
+//! Document model shared by the app, editor and converter. No I/O and no PDF library.
+pub mod edit;
+pub mod kind;
+pub mod ranges;
+pub mod search;

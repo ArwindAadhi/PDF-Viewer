@@ -1,0 +1,264 @@
+//! Shared application state and open documents.
+use crate::cache::{DiskCache, MemCache};
+use crate::files;
+use document_core::edit::{EditState, PageRef, Session, Uid};
+use document_storage::Store;
+use pdf_engine::{prio, DocId, Engine, PageGeom, PageText};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+pub type Res<T> = Result<T, AppError>;
+
+/// `code` lets the interface react (for example, ask for a password).
+#[derive(Debug, Serialize, Clone)]
+pub struct AppError {
+    pub code: &'static str,
+    pub message: String,
+}
+impl From<String> for AppError {
+    fn from(message: String) -> Self {
+        AppError { code: "error", message }
+    }
+}
+impl From<&str> for AppError {
+    fn from(m: &str) -> Self {
+        m.to_string().into()
+    }
+}
+impl From<pdf_engine::PdfError> for AppError {
+    fn from(e: pdf_engine::PdfError) -> Self {
+        use pdf_engine::PdfError::*;
+        AppError { code: match e { PasswordRequired => "password", Cancelled => "cancelled", Closed => "closed", _ => "error" }, message: e.to_string() }
+    }
+}
+
+pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// One PDF file that pages come from. Index 0 is the opened document.
+pub struct Source {
+    pub path: PathBuf,
+    pub stamp: String,
+    pub engine: DocId,
+    pub password: Option<String>,
+    pub count: u32,
+    /// displayed size per page; filled in fully by `load_sizes`
+    pub sizes: Mutex<Vec<[f32; 2]>>,
+    pub geoms: Mutex<HashMap<u32, PageGeom>>,
+}
+
+pub struct OpenDoc {
+    pub id: u32,
+    pub db: i64,
+    pub path: PathBuf,
+    pub encrypted: bool,
+    pub sources: Mutex<Vec<Arc<Source>>>,
+    pub session: Mutex<Session>,
+    pub rev: AtomicU32,
+    text: Mutex<TextCache>,
+}
+#[derive(Default)]
+struct TextCache {
+    pages: HashMap<(u32, u32), (u64, Arc<PageText>)>,
+    tick: u64,
+}
+const TEXT_PAGES: usize = 400;
+
+#[derive(Serialize, Clone)]
+pub struct PageView {
+    pub uid: Uid,
+    pub w: f32,
+    pub h: f32,
+    /// changes whenever the rendered picture would change
+    pub key: String,
+    pub blank: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocState {
+    pub id: u32,
+    pub rev: u32,
+    pub dirty: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub pages: Vec<PageView>,
+    pub annots: Vec<document_core::edit::Annot>,
+    pub removed: Vec<(Uid, String)>,
+    pub form: std::collections::BTreeMap<String, String>,
+    pub decor: Option<document_core::edit::Decor>,
+    pub meta: Option<std::collections::BTreeMap<String, String>>,
+    pub outline: Option<Vec<document_core::edit::OutlineNode>>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Recovery {
+    pub sources: Vec<String>,
+    pub state: EditState,
+}
+
+impl OpenDoc {
+    pub fn new(id: u32, db: i64, path: PathBuf, encrypted: bool, main: Arc<Source>) -> Self {
+        let n = main.count;
+        OpenDoc { id, db, path, encrypted, sources: Mutex::new(vec![main]), session: Mutex::new(Session::new(n)), rev: AtomicU32::new(1), text: Mutex::default() }
+    }
+    pub fn source(&self, i: u32) -> Res<Arc<Source>> {
+        lock(&self.sources).get(i as usize).cloned().ok_or_else(|| "A source file is no longer open.".into())
+    }
+    pub fn page(&self, uid: Uid) -> Res<PageRef> {
+        lock(&self.session).state().pages.iter().find(|p| p.uid == uid).cloned().ok_or_else(|| "That page is no longer in the document.".into())
+    }
+    /// Annotations of the source page that must not be drawn: removed, or replaced by an edited copy.
+    pub fn hidden(state: &EditState, uid: Uid) -> Vec<String> {
+        let mut v: Vec<String> = state.removed.iter().filter(|r| r.0 == uid).map(|r| r.1.clone()).collect();
+        v.extend(state.annots.iter().filter(|a| a.page == uid).map(|a| a.id.clone()));
+        v
+    }
+    pub fn page_key(state: &EditState, p: &PageRef) -> String {
+        let crop = p.crop.map(|c| format!("{:.1}_{:.1}_{:.1}_{:.1}", c[0], c[1], c[2], c[3])).unwrap_or_default();
+        let gone: Vec<_> = state.removed.iter().filter(|r| r.0 == p.uid).map(|r| r.1.as_str()).collect();
+        let gone = if gone.is_empty() { String::new() } else { blake3::hash(gone.join("|").as_bytes()).to_hex()[..10].to_string() };
+        format!("{}.{}.{}.{crop}.{gone}", p.src.map_or("b".into(), |s| s.to_string()), p.index, p.rot)
+    }
+    pub fn geometry(&self, e: &Engine, p: &PageRef) -> Res<PageGeom> {
+        let g = match p.src {
+            None => {
+                let b = p.blank.unwrap_or([595.0, 842.0]);
+                PageGeom { bbox: [0.0, 0.0, b[0], b[1]], rot: 0 }
+            }
+            Some(s) => self.source_geometry(e, s, p.index)?,
+        };
+        Ok(PageGeom { bbox: p.crop.unwrap_or(g.bbox), rot: (g.rot + p.rot) & 3 })
+    }
+    pub fn source_geometry(&self, e: &Engine, src: u32, index: u32) -> Res<PageGeom> {
+        let s = self.source(src)?;
+        if let Some(g) = lock(&s.geoms).get(&index) {
+            return Ok(*g);
+        }
+        let g = e.geometry(s.engine, index, prio::VISIBLE)?;
+        lock(&s.geoms).insert(index, g);
+        Ok(g)
+    }
+    pub fn views(&self, state: &EditState) -> Vec<PageView> {
+        let sources = lock(&self.sources).clone();
+        let sizes: Vec<_> = sources.iter().map(|s| lock(&s.sizes).clone()).collect();
+        state
+            .pages
+            .iter()
+            .map(|p| {
+                let [mut w, mut h] = match (p.crop, p.src) {
+                    (Some(c), src) => {
+                        let own = src.and_then(|s| lock(&sources[s as usize].geoms).get(&p.index).copied()).map_or(0, |g| g.rot);
+                        let d = [c[2] - c[0], c[3] - c[1]];
+                        if own % 2 == 1 { [d[1], d[0]] } else { d }
+                    }
+                    (_, None) => p.blank.unwrap_or([595.0, 842.0]),
+                    (_, Some(s)) => sizes[s as usize].get(p.index as usize).copied().unwrap_or([595.0, 842.0]),
+                };
+                if p.rot % 2 == 1 {
+                    std::mem::swap(&mut w, &mut h);
+                }
+                PageView { uid: p.uid, w, h, key: Self::page_key(state, p), blank: p.src.is_none() }
+            })
+            .collect()
+    }
+    pub fn state(&self) -> DocState {
+        let s = lock(&self.session);
+        let st = s.state();
+        DocState {
+            id: self.id,
+            rev: self.rev.load(Ordering::Relaxed),
+            dirty: s.dirty(),
+            can_undo: s.can_undo(),
+            can_redo: s.can_redo(),
+            pages: self.views(st),
+            annots: st.annots.clone(),
+            removed: st.removed.iter().cloned().collect(),
+            form: st.form.clone(),
+            decor: st.decor.clone(),
+            meta: st.meta.clone(),
+            outline: st.outline.clone(),
+        }
+    }
+    pub fn text(&self, e: &Engine, src: u32, index: u32, prio: u8) -> Res<Arc<PageText>> {
+        {
+            let mut t = lock(&self.text);
+            t.tick += 1;
+            let now = t.tick;
+            if let Some(x) = t.pages.get_mut(&(src, index)) {
+                x.0 = now;
+                return Ok(x.1.clone());
+            }
+        }
+        let v = Arc::new(e.text(self.source(src)?.engine, index, prio)?);
+        let mut t = lock(&self.text);
+        if t.pages.len() >= TEXT_PAGES {
+            if let Some(k) = t.pages.iter().min_by_key(|x| x.1 .0).map(|x| *x.0) {
+                t.pages.remove(&k);
+            }
+        }
+        let now = t.tick;
+        t.pages.insert((src, index), (now, v.clone()));
+        Ok(v)
+    }
+}
+
+pub struct App {
+    pub engine: OnceLock<Result<Engine, String>>,
+    pub engine_ready: (Mutex<bool>, std::sync::Condvar),
+    pub store: Store,
+    pub data: PathBuf,
+    pub docs: Mutex<HashMap<u32, Arc<OpenDoc>>>,
+    pub mem: MemCache,
+    pub previews: DiskCache,
+    pub thumbs: DiskCache,
+    pub cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    pub next: AtomicU32,
+    pub started: std::time::Instant,
+    /// files from the command line or a second launch, until the interface collects them
+    pub pending: Mutex<Vec<String>>,
+    pub renders: AtomicU64,
+}
+
+impl App {
+    pub fn engine(&self) -> Res<Engine> {
+        let mut g = lock(&self.engine_ready.0);
+        while !*g {
+            g = self.engine_ready.1.wait(g).unwrap_or_else(|e| e.into_inner());
+        }
+        drop(g);
+        self.engine.get().unwrap().clone().map_err(Into::into)
+    }
+    pub fn start_engine(&self, dll: &Path) {
+        let _ = self.engine.set(Engine::start(dll).map_err(|e| e.to_string()));
+        *lock(&self.engine_ready.0) = true;
+        self.engine_ready.1.notify_all();
+    }
+    pub fn doc(&self, id: u32) -> Res<Arc<OpenDoc>> {
+        lock(&self.docs).get(&id).cloned().ok_or(AppError { code: "closed", message: "That document is no longer open.".into() })
+    }
+    /// Opens a PDF as a page source. Sizes beyond the first pages are estimated until `load_sizes`.
+    pub fn open_source(&self, path: &Path, password: Option<&str>) -> Res<Arc<Source>> {
+        let e = self.engine()?;
+        let stamp = files::facts(path)?.stamp();
+        let (engine, count) = e.open_file(path, password).map_err(|x| match x {
+            pdf_engine::PdfError::Io(_) => AppError::from(std::fs::File::open(path).err().map_or(x.to_string(), |io| files::describe(path, &io))),
+            x => x.into(),
+        })?;
+        let mut sizes = e.sizes(engine, 0, count.min(200), prio::PREVIEW)?;
+        sizes.resize(count as usize, sizes[0]);
+        Ok(Arc::new(Source { path: path.into(), stamp, engine, password: password.map(String::from), count, sizes: Mutex::new(sizes), geoms: Mutex::default() }))
+    }
+    pub fn load_sizes(&self, s: &Source) -> Res<()> {
+        let e = self.engine()?;
+        for from in (200..s.count).step_by(500) {
+            let part = e.sizes(s.engine, from, from + 500, prio::NEARBY)?;
+            lock(&s.sizes)[from as usize..from as usize + part.len()].copy_from_slice(&part);
+        }
+        Ok(())
+    }
+}
