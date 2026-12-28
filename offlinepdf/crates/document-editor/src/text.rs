@@ -1,0 +1,410 @@
+//! Shapes text with installed fonts and embeds the glyphs that were used.
+use crate::real;
+use lopdf::{dictionary, Document, Object, ObjectId, Stream};
+use rustybuzz::{Direction, Face, UnicodeBuffer};
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use std::sync::OnceLock;
+use subsetter::GlyphRemapper;
+
+struct Candidate {
+    file: &'static str,
+    bold: bool,
+    face: OnceLock<Option<(Face<'static>, &'static [u8])>>,
+}
+const fn font(file: &'static str, bold: bool) -> Candidate {
+    Candidate {
+        file,
+        bold,
+        face: OnceLock::new(),
+    }
+}
+/// In order of preference; later ones cover scripts that Arial lacks.
+static FONTS: [Candidate; 16] = [
+    font("arial.ttf", false),
+    font("arialbd.ttf", true),
+    font("segoeuib.ttf", true),
+    font("NirmalaB.ttf", true),
+    font("segoeui.ttf", false),
+    font("Nirmala.ttc", false),
+    font("Nirmala.ttf", false),
+    font("LeelawUI.ttf", false),
+    font("ebrima.ttf", false),
+    font("msyh.ttc", false),
+    font("malgun.ttf", false),
+    font("YuGothR.ttc", false),
+    font("seguisym.ttf", false),
+    font("seguiemj.ttf", false),
+    font("DejaVuSans.ttf", false),
+    font("NotoSans-Regular.ttf", false),
+];
+impl Candidate {
+    fn load(&self) -> Option<&(Face<'static>, &'static [u8])> {
+        self.face
+            .get_or_init(|| {
+                let dir = std::env::var_os("WINDIR").map_or_else(
+                    || "/usr/share/fonts/truetype/dejavu".into(),
+                    |w| std::path::PathBuf::from(w).join("Fonts"),
+                );
+                // Kept for the life of the process, like every font a program uses.
+                let data: &'static [u8] =
+                    Box::leak(std::fs::read(dir.join(self.file)).ok()?.into_boxed_slice());
+                Some((Face::from_slice(data, 0)?, data))
+            })
+            .as_ref()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Glyph {
+    id: u16,
+    /// in ems
+    advance: f32,
+    dx: f32,
+    dy: f32,
+}
+struct Run {
+    font: usize,
+    glyphs: Vec<Glyph>,
+    text: String,
+    /// glyphs do not map one to one to characters in order
+    complex: bool,
+}
+/// One line, ready to draw. Widths are in ems.
+pub struct Line {
+    runs: Vec<Run>,
+    pub width: f32,
+}
+
+struct Used {
+    id: ObjectId,
+    map: GlyphRemapper,
+    /// new glyph id to its text
+    unicode: BTreeMap<u16, String>,
+    widths: BTreeMap<u16, f32>,
+}
+#[derive(Default)]
+pub struct Fonts {
+    used: BTreeMap<usize, Used>,
+}
+
+/// Names of the fonts that a piece of content needs, for its resource dictionary.
+#[derive(Default)]
+pub struct Needs(BTreeMap<usize, ObjectId>);
+impl Needs {
+    pub fn dict(&self) -> lopdf::Dictionary {
+        let mut d = lopdf::Dictionary::new();
+        for (k, id) in &self.0 {
+            d.set(format!("F{k}"), *id);
+        }
+        d
+    }
+}
+
+fn pick(c: char, bold: bool, last: Option<usize>) -> usize {
+    let has = |i: usize| matches!(FONTS[i].load(), Some((f, _)) if f.glyph_index(c).is_some_and(|g| g.0 != 0));
+    // Marks and joiners stay with the text they belong to.
+    if let Some(l) = last {
+        if (c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{300}'..='\u{36f}'))
+            && (has(l) || !c.is_whitespace())
+        {
+            return l;
+        }
+    }
+    let order = (0..FONTS.len())
+        .filter(|&i| FONTS[i].bold == bold)
+        .chain((0..FONTS.len()).filter(|&i| FONTS[i].bold != bold && !FONTS[i].bold));
+    let mut first = None;
+    for i in order {
+        if FONTS[i].load().is_none() {
+            continue;
+        }
+        first.get_or_insert(i);
+        if has(i) {
+            return i;
+        }
+    }
+    first.unwrap_or(0)
+}
+
+pub fn shape(text: &str, bold: bool) -> Line {
+    let mut line = Line {
+        runs: vec![],
+        width: 0.0,
+    };
+    let text: String = text
+        .chars()
+        .map(|c| if c == '\t' { ' ' } else { c })
+        .filter(|c| !c.is_control())
+        .collect();
+    if text.is_empty() {
+        return line;
+    }
+    let bidi = unicode_bidi::BidiInfo::new(&text, None);
+    for para in &bidi.paragraphs {
+        let (levels, ranges) = bidi.visual_runs(para, para.range.clone());
+        for r in ranges {
+            let rtl = levels[r.start].is_rtl();
+            let mut parts: Vec<(usize, String)> = vec![];
+            for c in text[r].chars() {
+                let f = pick(c, bold, parts.last().map(|p| p.0));
+                match parts.last_mut() {
+                    Some(p) if p.0 == f => p.1.push(c),
+                    _ => parts.push((f, c.to_string())),
+                }
+            }
+            if rtl {
+                parts.reverse();
+            }
+            for (font, s) in parts {
+                let Some((face, _)) = FONTS[font].load() else {
+                    continue;
+                };
+                let mut b = UnicodeBuffer::new();
+                b.push_str(&s);
+                b.guess_segment_properties();
+                b.set_direction(if rtl {
+                    Direction::RightToLeft
+                } else {
+                    Direction::LeftToRight
+                });
+                let out = rustybuzz::shape(face, &[], b);
+                let em = face.units_per_em() as f32;
+                let glyphs: Vec<Glyph> = out
+                    .glyph_infos()
+                    .iter()
+                    .zip(out.glyph_positions())
+                    .map(|(i, p)| Glyph {
+                        id: i.glyph_id as u16,
+                        advance: p.x_advance as f32 / em,
+                        dx: p.x_offset as f32 / em,
+                        dy: p.y_offset as f32 / em,
+                    })
+                    .collect();
+                let clusters: Vec<u32> = out.glyph_infos().iter().map(|i| i.cluster).collect();
+                let complex =
+                    glyphs.len() != s.chars().count() || clusters.windows(2).any(|w| w[0] >= w[1]);
+                line.width += glyphs.iter().map(|g| g.advance).sum::<f32>();
+                line.runs.push(Run {
+                    font,
+                    glyphs,
+                    text: s,
+                    complex,
+                });
+            }
+        }
+    }
+    line
+}
+
+/// Breaks text into lines no wider than `width` ems, at spaces where possible.
+pub fn wrap(text: &str, width: f32, bold: bool) -> Vec<String> {
+    let mut out = vec![];
+    for para in text.split('\n') {
+        let mut line = String::new();
+        for word in para.split_inclusive(' ') {
+            if !line.is_empty() && shape((line.clone() + word).trim_end(), bold).width > width {
+                out.push(std::mem::take(&mut line));
+            }
+            line.push_str(word);
+            while line.chars().count() > 1 && shape(line.trim_end(), bold).width > width {
+                let mut cut = String::new();
+                for c in line.chars() {
+                    cut.push(c);
+                    if cut.chars().count() > 1 && shape(&cut, bold).width > width {
+                        cut.pop();
+                        break;
+                    }
+                }
+                line = line[cut.len()..].to_string();
+                out.push(cut);
+            }
+        }
+        out.push(line);
+    }
+    out
+}
+
+impl Fonts {
+    /// Appends text drawing operators. `flip` is for content whose y axis points down.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(
+        &mut self,
+        doc: &mut Document,
+        needs: &mut Needs,
+        out: &mut String,
+        line: &Line,
+        x: f32,
+        y: f32,
+        size: f32,
+        flip: bool,
+    ) {
+        let mut pen = x;
+        out.push_str("BT\n");
+        for run in &line.runs {
+            let u = self.used.entry(run.font).or_insert_with(|| Used {
+                id: doc.new_object_id(),
+                map: GlyphRemapper::new(),
+                unicode: BTreeMap::new(),
+                widths: BTreeMap::new(),
+            });
+            needs.0.insert(run.font, u.id);
+            if run.complex {
+                let hex: String = run
+                    .text
+                    .encode_utf16()
+                    .fold(String::from("FEFF"), |mut s, v| {
+                        let _ = write!(s, "{v:04X}");
+                        s
+                    });
+                let _ = writeln!(out, "/Span <</ActualText <{hex}>>> BDC");
+            }
+            let _ = write!(
+                out,
+                "/F{} {} Tf 1 0 0 {} {} {} Tm\n[<",
+                run.font,
+                n(size),
+                if flip { -1 } else { 1 },
+                n(pen),
+                n(y)
+            );
+            let mut chars = run.text.chars();
+            let mut rise = 0.0;
+            for g in &run.glyphs {
+                let id = u.map.remap(g.id);
+                let c = chars.next();
+                if !run.complex {
+                    if let Some(c) = c {
+                        u.unicode.entry(id).or_insert_with(|| c.to_string());
+                    }
+                }
+                let natural = *u.widths.entry(id).or_insert_with(|| {
+                    let f = &FONTS[run.font].load().unwrap().0;
+                    f.glyph_hor_advance(ttf_parser::GlyphId(g.id)).unwrap_or(0) as f32
+                        / f.units_per_em() as f32
+                });
+                if g.dy != rise {
+                    let _ = write!(out, ">] TJ {} Ts [<", n(g.dy * size));
+                    rise = g.dy;
+                }
+                if g.dx.abs() > 0.0005 {
+                    let _ = write!(out, "> {} <", n(-g.dx * 1000.0));
+                }
+                let _ = write!(out, "{id:04X}");
+                let back = g.advance - g.dx - natural;
+                if back.abs() > 0.0005 {
+                    let _ = write!(out, "> {} <", n(-back * 1000.0));
+                }
+                pen += g.advance * size;
+            }
+            out.push_str(">] TJ\n");
+            if rise != 0.0 {
+                out.push_str("0 Ts\n");
+            }
+            if run.complex {
+                out.push_str("EMC\n");
+            }
+        }
+        out.push_str("ET\n");
+    }
+
+    /// Writes the font objects; call once, after all text was drawn.
+    pub fn finish(self, doc: &mut Document) -> Result<(), String> {
+        for (k, u) in self.used {
+            let (face, data) = FONTS[k].load().ok_or("A font could not be read.")?;
+            let sub = subsetter::subset(data, 0, &u.map)
+                .map_err(|e| format!("A font could not be embedded: {e:?}"))?;
+            let em = face.units_per_em() as f32;
+            let k1000 = |v: i16| (v as f32 * 1000.0 / em) as i64;
+            let ps = face
+                .names()
+                .into_iter()
+                .filter(|x| x.name_id == ttf_parser::name_id::POST_SCRIPT_NAME)
+                .find_map(|x| x.to_string())
+                .unwrap_or_else(|| "Font".into());
+            // Six letters that depend on the glyphs, as the format asks for subsets.
+            let tag = u.map.remapped_gids().fold(7u32, |h, g| {
+                h.wrapping_mul(16777619) ^ (g as u32 + k as u32 * 65537)
+            });
+            let tag: String = (0..6)
+                .map(|i| (b'A' + ((tag >> (i * 5)) % 26) as u8) as char)
+                .collect();
+            let name = format!("{tag}+{ps}");
+            let truetype = face
+                .raw_face()
+                .table(ttf_parser::Tag::from_bytes(b"glyf"))
+                .is_some();
+            let mut file = Stream::new(
+                if truetype {
+                    dictionary! { "Length1" => sub.len() as i64 }
+                } else {
+                    dictionary! { "Subtype" => "OpenType" }
+                },
+                sub,
+            );
+            let _ = file.compress();
+            let file = doc.add_object(file);
+            let b = face.global_bounding_box();
+            let desc = doc.add_object(dictionary! {
+                "Type" => "FontDescriptor", "FontName" => name.as_str(), "Flags" => 4,
+                "FontBBox" => vec![k1000(b.x_min).into(), k1000(b.y_min).into(), k1000(b.x_max).into(), k1000(b.y_max).into()],
+                "ItalicAngle" => 0, "Ascent" => k1000(face.ascender()), "Descent" => k1000(face.descender()),
+                "CapHeight" => k1000(face.capital_height().unwrap_or(face.ascender())), "StemV" => if FONTS[k].bold { 140 } else { 80 },
+                if truetype { "FontFile2" } else { "FontFile3" } => file,
+            });
+            let mut w = vec![];
+            for (id, v) in &u.widths {
+                w.push((*id as i64).into());
+                w.push(Object::Array(vec![real((v * 100_000.0).round() / 100.0)]));
+            }
+            let mut cid = dictionary! {
+                "Type" => "Font", "Subtype" => if truetype { "CIDFontType2" } else { "CIDFontType0" }, "BaseFont" => name.as_str(),
+                "CIDSystemInfo" => dictionary! { "Registry" => Object::string_literal("Adobe"), "Ordering" => Object::string_literal("Identity"), "Supplement" => 0 },
+                "FontDescriptor" => desc, "DW" => 1000, "W" => w,
+            };
+            if truetype {
+                cid.set("CIDToGIDMap", "Identity");
+            }
+            let cid = doc.add_object(cid);
+            let mut map = String::from("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo <</Registry (Adobe) /Ordering (UCS) /Supplement 0>> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+            for part in u.unicode.iter().collect::<Vec<_>>().chunks(100) {
+                let _ = writeln!(map, "{} beginbfchar", part.len());
+                for (id, s) in part {
+                    let _ = write!(map, "<{id:04X}> <");
+                    for v in s.encode_utf16() {
+                        let _ = write!(map, "{v:04X}");
+                    }
+                    map.push_str(">\n");
+                }
+                map.push_str("endbfchar\n");
+            }
+            map.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+            let mut map = Stream::new(dictionary! {}, map.into_bytes());
+            let _ = map.compress();
+            let map = doc.add_object(map);
+            doc.objects.insert(
+                u.id,
+                dictionary! {
+                    "Type" => "Font", "Subtype" => "Type0", "BaseFont" => name.as_str(), "Encoding" => "Identity-H",
+                    "DescendantFonts" => vec![cid.into()], "ToUnicode" => map,
+                }
+                .into(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Short decimal form for content streams.
+pub fn n(v: f32) -> String {
+    if !v.is_finite() {
+        return "0".into();
+    }
+    let s = format!("{v:.3}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s.is_empty() || s == "-0" {
+        "0".into()
+    } else {
+        s.into()
+    }
+}

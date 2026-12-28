@@ -92,9 +92,12 @@ api! {
     FPDFAnnot_GetOptionCount: fn(Ptr, Ptr) -> c_int;
     FPDFAnnot_GetOptionLabel: fn(Ptr, Ptr, c_int, *mut c_ushort, c_ulong) -> c_ulong;
     FPDFAnnot_IsChecked: fn(Ptr, Ptr) -> c_int;
+    FPDFAnnot_IsOptionSelected: fn(Ptr, Ptr, c_int) -> c_int;
     FPDF_GetPageBoundingBox: fn(Ptr, *mut RectF) -> c_int;
     FPDFDOC_InitFormFillEnvironment: fn(Ptr, *mut FormFillInfo) -> Ptr;
     FPDFDOC_ExitFormFillEnvironment: fn(Ptr);
+    FORM_OnAfterLoadPage: fn(Ptr, Ptr);
+    FORM_OnBeforeClosePage: fn(Ptr, Ptr);
     FPDF_FFLDraw: fn(Ptr, Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int);
     FPDF_SaveAsCopy: fn(Ptr, *mut FileWrite, c_ulong) -> c_int;
 }

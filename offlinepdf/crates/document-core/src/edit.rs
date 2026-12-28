@@ -109,6 +109,8 @@ pub struct Decor {
 pub struct OutlineNode {
     pub title: String,
     pub page: Option<Uid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
     #[serde(default)]
     pub children: Vec<OutlineNode>,
 }

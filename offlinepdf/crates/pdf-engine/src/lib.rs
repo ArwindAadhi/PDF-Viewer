@@ -643,6 +643,15 @@ impl Ctx {
                     checked: (a.FPDFAnnot_IsChecked)(form, an) != 0,
                     export: utf16(|b, n| (a.FPDFAnnot_GetFormFieldExportValue)(form, an, b, n)),
                 });
+                let field = field.map(|mut f: FieldInfo| {
+                    // Choices store a code; show the label that belongs to it.
+                    if let Some(k) = (0..f.options.len())
+                        .find(|k| (a.FPDFAnnot_IsOptionSelected)(form, an, *k as i32) != 0)
+                    {
+                        f.value = f.options[k].clone();
+                    }
+                    f
+                });
                 out.push((
                     i,
                     AnnotInfo {
@@ -1058,7 +1067,15 @@ impl Engine {
         self.call(prio::NEARBY, move |c| {
             let form = c.form(id);
             c.with_page(id, page, |c, p| {
-                Ok(c.raw_annots(p, form).into_iter().map(|a| a.1).collect())
+                // Without a page view, PDFium reports every checkbox as empty and unnamed.
+                if !form.is_null() {
+                    unsafe { (c.api.FORM_OnAfterLoadPage)(p, form) };
+                }
+                let v = c.raw_annots(p, form).into_iter().map(|a| a.1).collect();
+                if !form.is_null() {
+                    unsafe { (c.api.FORM_OnBeforeClosePage)(p, form) };
+                }
+                Ok(v)
             })
         })
     }
