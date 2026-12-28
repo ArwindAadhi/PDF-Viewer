@@ -52,3 +52,10 @@ benchmark/fixtures/
 
 # Flutter ephemeral Windows binaries
 windows/flutter/ephemeral/
+
+# Rust + Tauri rebuild
+/.dev/
+/offlinepdf/node_modules/
+/offlinepdf/dist/
+/offlinepdf/target/
+/offlinepdf/src-tauri/gen/

@@ -1,0 +1,17 @@
+[package]
+name = "offlinepdf"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "Offline document viewer, editor and converter"
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+pdf-engine = { path = "../crates/pdf-engine" }
+tauri = "2.13"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-single-instance = "2.5"
+serde.workspace = true
+serde_json.workspace = true
