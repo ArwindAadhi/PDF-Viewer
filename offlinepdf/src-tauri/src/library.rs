@@ -121,7 +121,7 @@ pub fn collection_file(app: State<App>, collection: i64, ids: Vec<i64>, on: bool
     Ok(app.store.file_in(collection, &ids, on)?)
 }
 
-fn not_open(app: &App, p: &Path) -> Res<()> {
+pub fn not_open(app: &App, p: &Path) -> Res<()> {
     if lock(&app.docs).values().any(|d| d.path == p) {
         return Err(format!("{} is open. Close its tab first.", files::name(p)).into());
     }

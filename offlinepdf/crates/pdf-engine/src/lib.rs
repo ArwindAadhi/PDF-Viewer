@@ -1018,6 +1018,55 @@ impl Engine {
         self.call(prio::PREVIEW, move |c| c.open_mem(id, data, pw.as_deref()))
             .map(|n| (id, n))
     }
+    /// Draws a page on a Windows printer. `dc` is the printer's device context, `area` its place in device pixels.
+    pub fn print_page(
+        &self,
+        id: DocId,
+        page: u32,
+        dc: isize,
+        area: [i32; 4],
+        turn: u8,
+        gray: bool,
+    ) -> Result<()> {
+        self.call(prio::INTERACTIVE, move |c| {
+            c.with_page(id, page, |c, p| {
+                const ANNOT: i32 = 1;
+                const GRAY: i32 = 8;
+                const PRINTING: i32 = 0x800;
+                let flags = ANNOT | PRINTING | if gray { GRAY } else { 0 };
+                let [x, y, w, h] = area;
+                unsafe { (c.api.FPDF_RenderPage)(dc as Ptr, p, x, y, w, h, turn as i32, flags) };
+                Ok(())
+            })
+        })
+    }
+    /// The bytes of an open document, read through its own handle, so they are what the viewer shows even if the
+    /// file was moved. The second value is the file's size and change time in milliseconds.
+    #[allow(clippy::type_complexity)]
+    pub fn bytes(&self, id: DocId) -> Result<(Vec<u8>, Option<(u64, i64)>)> {
+        self.call(prio::INTERACTIVE, move |c| {
+            let s = c.doc(id)?.source;
+            if s.is_null() {
+                return Err(PdfError::Engine("this document has no file".into()));
+            }
+            let s = unsafe { &mut *s };
+            let io = |e: std::io::Error| PdfError::Io(e.to_string());
+            let m = s.file.metadata().map_err(io)?;
+            let time = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            let mut v = vec![0; m.len() as usize];
+            let mut at = 0;
+            while at < v.len() {
+                match read_at(&s.file, &mut v[at..], at as u64).map_err(io)? {
+                    0 => return Err(PdfError::Io("the file became shorter".into())),
+                    n => at += n,
+                }
+            }
+            Ok((v, Some((m.len(), time.map_or(0, |d| d.as_millis() as i64)))))
+        })
+    }
     /// Returns immediately; the file handle is released once queued work is done.
     pub fn close(&self, id: DocId) {
         drop(self.submit(prio::CLOSE, move |c| c.close(id)));
@@ -1077,6 +1126,12 @@ impl Engine {
                 }
                 Ok(v)
             })
+        })
+    }
+    /// 0 no form, 1 ordinary form, 2 XFA only, 3 XFA with an ordinary form beside it
+    pub fn form_type(&self, id: DocId) -> Result<i32> {
+        self.call(prio::BACKGROUND, move |c| {
+            Ok(unsafe { (c.api.FPDF_GetFormType)(c.doc(id)?.ptr) })
         })
     }
     pub fn info(&self, id: DocId) -> Result<DocInfo> {

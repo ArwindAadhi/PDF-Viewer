@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeftToLine, ArrowRightToLine, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Columns2, Hand, Maximize, Minus, MoreHorizontal, MousePointer2, PanelLeft, Pencil, Plus, Presentation, Redo2, Save, Search, Undo2 } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Columns2, Hand, Maximize, Minus, MoreHorizontal, MousePointer2, PanelLeft, Pencil, Plus, Presentation, Printer, Redo2, Save, Search, Undo2 } from "lucide-react";
 import { present, setFullscreen, toggleBookmark } from "../commands";
 import { ask, get, goTo, hooks, set, setFit, setUi, setView, undo, useStore } from "../store";
 import type { Tab } from "../types";
@@ -79,6 +79,7 @@ export function Toolbar({ tab }: { tab: Tab }) {
       <Btn icon={<Undo2 size={17} />} tip="Undo (Ctrl+Z)" disabled={!tab.state.canUndo} onClick={() => undo(id)} />
       <Btn icon={<Redo2 size={17} />} tip="Redo (Ctrl+Y)" disabled={!tab.state.canRedo} onClick={() => undo(id, true)} />
       {menuExtras.canSave && <Btn icon={<Save size={17} />} tip="Save (Ctrl+S)" disabled={!tab.state.dirty} onClick={() => hooks.save(id)} />}
+      <Btn icon={<Printer size={17} />} tip="Print (Ctrl+P)" onClick={() => hooks.print(id)} />
       <span className="sep" />
       <Btn icon={marked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />} tip={marked ? "Remove bookmark (Ctrl+B)" : "Bookmark this page (Ctrl+B)"} on={marked} onClick={toggleBookmark} />
       <Btn icon={<Search size={17} />} tip="Find (Ctrl+F)" on={searchOpen} onClick={() => set({ searchOpen: !searchOpen })} />

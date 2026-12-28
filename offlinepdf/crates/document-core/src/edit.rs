@@ -223,6 +223,21 @@ impl Session {
             next_uid: pages + 1,
         }
     }
+    /// Starts over on a freshly saved file whose pages keep the ids they had.
+    pub fn reopened(uids: &[Uid], next_uid: Uid) -> Self {
+        let mut s = Self::new(uids.len() as u32);
+        let mut st = (*s.state).clone();
+        for (p, u) in st.pages.iter_mut().zip(uids) {
+            p.uid = *u;
+        }
+        s.state = Arc::new(st);
+        s.clean = s.state.clone();
+        s.next_uid = next_uid.max(s.next_uid);
+        s
+    }
+    pub fn next_uid(&self) -> Uid {
+        self.next_uid
+    }
     /// Continues from a recovered state; it counts as unsaved.
     pub fn restore(pages: u32, state: EditState) -> Self {
         let mut s = Self::new(pages);

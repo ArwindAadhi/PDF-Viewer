@@ -70,6 +70,8 @@ pub struct OpenDoc {
     pub sources: Mutex<Vec<Arc<Source>>>,
     pub session: Mutex<Session>,
     pub rev: AtomicU32,
+    /// grows with every save, so pictures of the earlier file are not reused
+    pub gen: u32,
     text: Mutex<TextCache>,
 }
 #[derive(Default)]
@@ -123,8 +125,24 @@ impl OpenDoc {
             sources: Mutex::new(vec![main]),
             session: Mutex::new(Session::new(n)),
             rev: AtomicU32::new(1),
+            gen: 0,
             text: Mutex::default(),
         }
+    }
+    /// The same document after saving: pages keep their ids, history starts over.
+    pub fn saved(
+        &self,
+        db: i64,
+        path: PathBuf,
+        encrypted: bool,
+        main: Arc<Source>,
+        uids: &[Uid],
+    ) -> Self {
+        let mut d = OpenDoc::new(self.id, db, path, encrypted, main);
+        d.gen = self.gen + 1;
+        d.rev = AtomicU32::new(self.rev.load(Ordering::Relaxed) + 1);
+        d.session = Mutex::new(Session::reopened(uids, lock(&self.session).next_uid()));
+        d
     }
     pub fn source(&self, i: u32) -> Res<Arc<Source>> {
         lock(&self.sources)
@@ -238,7 +256,7 @@ impl OpenDoc {
                     uid: p.uid,
                     w,
                     h,
-                    key: Self::page_key(state, p),
+                    key: format!("{}.{}", Self::page_key(state, p), self.gen),
                     blank: p.src.is_none(),
                 }
             })

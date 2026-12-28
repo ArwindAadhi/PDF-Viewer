@@ -22,3 +22,9 @@ debug = false
 lto = "thin"
 codegen-units = 4
 strip = true
+# Fast rebuilds for the UI tests. Speed measurements and releases use the release profile.
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true

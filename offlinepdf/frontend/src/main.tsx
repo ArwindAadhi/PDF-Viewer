@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
+import "./reader/print";
+import "./reader/save";
 import { start } from "./start";
 import { get, openFile, timings } from "./store";
 

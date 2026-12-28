@@ -95,6 +95,22 @@ fn walk(
     }
 }
 
+/// Boxes of signature fields that hold a signature.
+pub fn signatures(doc: &Document) -> Vec<ObjectId> {
+    fields(doc)
+        .into_iter()
+        .filter(|f| {
+            f.attrs
+                .get(b"FT")
+                .is_ok_and(|t| name_of(deref(doc, t)) == "Sig")
+                && f.attrs
+                    .get(b"V")
+                    .is_ok_and(|v| deref(doc, v).as_dict().is_ok())
+        })
+        .flat_map(|f| f.widgets.into_iter().chain([f.id]))
+        .collect()
+}
+
 /// On-state names of a checkbox or radio widget.
 fn states(doc: &Document, w: ObjectId) -> Vec<String> {
     let Ok(d) = doc.get_dictionary(w) else {
@@ -170,7 +186,7 @@ pub fn fill(
                     doc.get_dictionary_mut(*w)?
                         .set("AS", Object::Name(state.into_bytes()));
                 }
-                if chosen == "Off" && value != "Off" {
+                if chosen == "Off" && value != "Off" && !value.is_empty() {
                     return Err(Error::Other(format!(
                         "The form field \"{}\" has no option \"{value}\".",
                         f.name
@@ -358,7 +374,7 @@ fn appearance(
             .collect();
         let line = shape(&text, false);
         if size <= 0.0 {
-            size = (ih / 1.2).min(12.0).max(4.0);
+            size = (ih / 1.2).clamp(4.0, 12.0);
             if flags & COMB == 0 && line.width * size > iw {
                 size = (iw / line.width).max(4.0);
             }

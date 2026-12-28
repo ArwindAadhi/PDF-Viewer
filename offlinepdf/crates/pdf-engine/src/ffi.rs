@@ -56,6 +56,7 @@ api! {
     FPDF_RenderPageBitmap_Start: fn(Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int, *mut Pause) -> c_int;
     FPDF_RenderPage_Continue: fn(Ptr, *mut Pause) -> c_int;
     FPDF_RenderPage_Close: fn(Ptr);
+    FPDF_RenderPage: fn(Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int);
     FPDFText_LoadPage: fn(Ptr) -> Ptr;
     FPDFText_ClosePage: fn(Ptr);
     FPDFText_CountChars: fn(Ptr) -> c_int;
@@ -96,6 +97,7 @@ api! {
     FPDF_GetPageBoundingBox: fn(Ptr, *mut RectF) -> c_int;
     FPDFDOC_InitFormFillEnvironment: fn(Ptr, *mut FormFillInfo) -> Ptr;
     FPDFDOC_ExitFormFillEnvironment: fn(Ptr);
+    FPDF_GetFormType: fn(Ptr) -> c_int;
     FORM_OnAfterLoadPage: fn(Ptr, Ptr);
     FORM_OnBeforeClosePage: fn(Ptr, Ptr);
     FPDF_FFLDraw: fn(Ptr, Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int);

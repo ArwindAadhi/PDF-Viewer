@@ -32,7 +32,7 @@ fn poly(out: &mut String, s: &[f32]) {
     if s.len() < 4 {
         let _ = write!(out, "{} {} l ", n(s[0] + 0.01), n(s[1]));
     }
-    for p in s[2..].chunks_exact(2) {
+    for p in s[2..].as_chunks::<2>().0 {
         let _ = write!(out, "{} {} l ", n(p[0]), n(p[1]));
     }
     out.push_str("S\n");

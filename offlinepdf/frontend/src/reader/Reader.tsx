@@ -72,6 +72,7 @@ export function Reader({ tab }: { tab: Tab }) {
       {full && <Toolbar tab={tab} />}
       {full && annotBar && <AnnotBar tab={tab} />}
       <DiskNotice tab={tab} />
+      {full && tab.form === 2 && <div className="notice" role="note">This is an XFA form. Its fields cannot be shown or filled in here; the program that made it, or Adobe Acrobat, can.</div>}
       <div className="body">
         {full && panel && <SidePanel key={tab.id} tab={tab} />}
         <div className="stage" onPointerUp={up}>

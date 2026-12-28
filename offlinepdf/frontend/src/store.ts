@@ -10,12 +10,12 @@ export interface State {
   ready: boolean; version: string; screen: Screen; tabs: Tab[]; active: number | null; split: number | null; syncScroll: boolean;
   ui: UiSettings; recents: DocRow[]; closed: { path: string; name: string }[]; toasts: { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }[];
   dialogs: Dialog[]; chrome: "full" | "reading" | "present"; searchOpen: boolean; tool: Tool; styles: Record<string, ToolStyle>; editPages: boolean; annotBar: boolean;
-  selected: string | null; image: { key: string; w: number; h: number } | null; libraryRev: number; busy: string | null; diagnostics: boolean;
+  selected: string | null; image: { key: string; w: number; h: number } | null; libraryRev: number; busy: string | null; blocking: string | null; diagnostics: boolean;
 }
 const style = (color: string, width = 2, opacity = 1, size = 12): ToolStyle => ({ color, width, opacity, size, fill: null });
 let state: State = {
   ready: false, version: "", screen: "home", tabs: [], active: null, split: null, syncScroll: false, recents: [], closed: [], toasts: [], dialogs: [],
-  chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, diagnostics: false,
+  chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, blocking: null, diagnostics: false,
   ui: { theme: "system", paper: "normal", background: null, panel: true, panelTab: "pages", panelWidth: 256, memoryMb: 256, diskMb: 256, restoreTabs: true, defaultFit: "width" },
   styles: {
     highlight: style("#ffd84d", 1, 0.45), underline: style("#2e7d4f", 1.2), strikeout: style("#c8372d", 1.2), ink: style("#1f4fa3", 2), marker: style("#ffd84d", 12, 0.4),
@@ -93,11 +93,12 @@ export async function openFile(path: string, o: { background?: boolean; page?: n
       if (o.page !== undefined) view.fy = 0;
       const tab: Tab = {
         id: r.state.id, db: r.row.id, path: r.row.path, name: r.row.name, encrypted: r.encrypted, state: r.state, view, jump: null, search: null, sel: null,
-        disk: "ok", picked: [], marks: [], recovery: r.recovery,
+        disk: "ok", picked: [], marks: [], recovery: r.recovery, form: 0,
       };
       set((s) => ({ tabs: [...s.tabs, tab], active: o.background ? s.active : tab.id, closed: s.closed.filter((c) => c.path !== tab.path) }));
       if (!r.sizesExact) void call<DocState>("load_sizes", { doc: tab.id }).then(applyState).catch(fail);
       void call<Tab["marks"]>("bookmarks", { doc: tab.id }).then((marks) => patchTab(tab.id, { marks })).catch(fail);
+      void call<number>("form_type", { doc: tab.id }).then((form) => form && patchTab(tab.id, { form })).catch(() => undefined);
       saveTabs();
       return tab.id;
     } catch (e) {
@@ -130,7 +131,9 @@ export function applyState(s: DocState) {
   let page = s.pages.findIndex((p) => p.uid === at);
   if (page < 0) page = Math.min(t.view.page, s.pages.length - 1);
   const same = s.pages.length === t.state.pages.length && s.pages.every((p, i) => p.uid === t.state.pages[i].uid && p.key === t.state.pages[i].key && p.w === t.state.pages[i].w && p.h === t.state.pages[i].h);
+  const moved = s.pages.length !== t.state.pages.length || s.pages.some((p, i) => p.uid !== t.state.pages[i].uid);
   patchTab(s.id, { state: same ? { ...s, pages: t.state.pages } : s, picked: t.picked.filter((u) => alive.has(u)), view: { ...t.view, page } });
+  if (moved && t.marks.length) void call<Tab["marks"]>("bookmarks", { doc: s.id }).then((marks) => patchTab(s.id, { marks })).catch(() => undefined);
 }
 export async function edit(doc: number, op: Record<string, unknown>) {
   try {
@@ -172,7 +175,7 @@ export function saveTabs() {
 }
 
 /** Set by the save feature; returns false if the document is still unsaved. */
-export const hooks: { save: (id: number, as?: boolean) => Promise<boolean> } = { save: async () => false };
+export const hooks: { save: (id: number, as?: boolean) => Promise<boolean>; print: (id: number) => void } = { save: async () => false, print: () => undefined };
 
 export async function closeTab(id: number): Promise<boolean> {
   const t = tabOf(id);

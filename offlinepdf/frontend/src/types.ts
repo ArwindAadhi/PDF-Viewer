@@ -20,6 +20,7 @@ export interface DocRow {
   indexed: boolean; tags: string[]; collections: number[]; category?: string; missing?: boolean;
 }
 export interface Opened { row: DocRow; encrypted: boolean; state: DocState; sizesExact: boolean; recovery: boolean }
+export interface Saved { row: DocRow; encrypted: boolean; state: DocState }
 export interface Link { rect: Rect; page: number | null; uri: string | null }
 export interface FileAnnot { index: number; name: string; subtype: number; contents: string; author: string; data: string; rect: Rect; flags: number; field: Field | null }
 export interface Field { name: string; kind: number; value: string; flags: number; options: string[]; checked: boolean; export: string }
@@ -41,5 +42,5 @@ export interface Sel { a: [page: number, char: number]; b: [page: number, char: 
 export interface Tab {
   id: number; db: number; path: string; name: string; encrypted: boolean; state: DocState; view: View;
   jump: { page: number; y?: number; n: number } | null; search: SearchState | null; sel: Sel | null; disk: "ok" | "changed" | "missing";
-  picked: number[]; marks: Bookmark[]; recovery: boolean;
+  picked: number[]; marks: Bookmark[]; recovery: boolean; form: number;
 }

@@ -172,13 +172,13 @@ function DecorForm({ p, done }: { p: { decor: Decor | null }; done: (v: unknown)
   );
 }
 
-interface Flat { title: string; page: number | null; depth: number }
-const flatten = (v: OutlineNode[], depth = 0): Flat[] => v.flatMap((n) => [{ title: n.title, page: n.page, depth }, ...flatten(n.children, depth + 1)]);
+interface Flat { title: string; page: number | null; depth: number; uri?: string | null }
+const flatten = (v: OutlineNode[], depth = 0): Flat[] => v.flatMap((n) => [{ title: n.title, page: n.page, depth, uri: n.uri }, ...flatten(n.children, depth + 1)]);
 export function nest(v: Flat[]): OutlineNode[] {
   const root: OutlineNode[] = [], path: OutlineNode[][] = [root];
   for (const f of v) {
     const d = Math.min(f.depth, path.length - 1);
-    const n: OutlineNode = { title: f.title, page: f.page, children: [] };
+    const n: OutlineNode = { title: f.title, page: f.page, uri: f.uri ?? null, children: [] };
     path[d].push(n);
     path.length = d + 1;
     path.push(n.children);

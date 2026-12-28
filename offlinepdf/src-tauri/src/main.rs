@@ -4,7 +4,9 @@ mod commands;
 mod edit;
 mod files;
 mod library;
+mod print;
 mod protocol;
+mod save;
 mod state;
 use state::{lock, App};
 use std::path::{Path, PathBuf};
@@ -117,10 +119,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::startup, commands::get_setting, commands::set_setting, commands::open_document, commands::load_sizes, commands::close_document, commands::cancel,
-            commands::page_meta, commands::page_text, commands::outline, commands::document_info, commands::search_document, commands::save_reading,
+            commands::page_meta, commands::page_text, commands::outline, commands::form_type, commands::form_names, commands::document_info, commands::search_document, commands::save_reading,
             commands::bookmarks, commands::add_bookmark, commands::edit_bookmark, commands::open_link, commands::reveal, commands::check_files,
             commands::stats, commands::clear_cache, commands::backup_library,
             edit::edit, edit::crop_margins, edit::undo, edit::insert_pdf, edit::recover, edit::import_image, edit::store_drawing,
+            print::printers, print::print_document,
+            save::save_document, save::export_pages, save::split_document, save::merge_files, save::probe_pdf,
             library::library, library::import, library::flag, library::tag, library::forget_recent, library::remove_entries, library::collections,
             library::collection_edit, library::collection_file, library::rename_file, library::transfer, library::recycle, library::duplicates,
             library::build_index, library::search_library,

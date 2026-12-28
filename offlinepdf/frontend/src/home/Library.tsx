@@ -7,6 +7,7 @@ import { features } from "../features";
 import { offerRecovery } from "../start";
 import { ask, confirm, fail, openFile, set, toast, useStore, type Screen } from "../store";
 import type { DocRow } from "../types";
+import { merge } from "../reader/save";
 import { Btn, Item, Menu, size, when } from "../ui/bits";
 
 export async function openRow(r: DocRow, page?: number) {
@@ -163,6 +164,7 @@ export function Library({ mode }: { mode: Screen }) {
             <Item onClick={newColl}>New collection…</Item>
           </Menu>
           {features.Convert && <Btn small label="Convert…" onClick={() => { set({ screen: "convert" }); setTimeout(() => window.dispatchEvent(new CustomEvent("convert-files", { detail: chosen.map((r) => r.path) })), 50); }} />}
+          {chosen.length > 1 && chosen.every((r) => r.kind === "pdf") && <Btn small label="Merge…" onClick={() => merge(chosen.map((r) => r.path))} />}
           <Btn small icon={<Copy size={14} />} label="Copy to…" onClick={() => transfer(true)} /><Btn small label="Move to…" onClick={() => transfer(false)} />
           <Btn small label="Remove from library" onClick={async () => { if (await confirm("Remove from the library?", `${chosen.length} ${chosen.length === 1 ? "entry is" : "entries are"} removed with their tags, bookmarks and reading position. The files stay on disk.`, "Remove")) void act("remove_entries", { ids }); }} />
           <Btn small icon={<Trash2 size={14} />} label="Delete files" onClick={async () => { if (await confirm(`Move ${chosen.length} ${chosen.length === 1 ? "file" : "files"} to the Recycle Bin?`, chosen.slice(0, 8).map((r) => r.path).join("\n") + (chosen.length > 8 ? `\nand ${chosen.length - 8} more` : ""), "Move to Recycle Bin", true)) void act("recycle", { ids }, "Moved to the Recycle Bin"); }} />

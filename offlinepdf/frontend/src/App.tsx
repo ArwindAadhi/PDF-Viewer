@@ -94,7 +94,7 @@ function Main() {
 }
 
 export function App() {
-  const { ready, active, chrome, tabs, toasts, ui } = useStore((s) => s);
+  const { ready, active, chrome, tabs, toasts, ui, blocking } = useStore((s) => s);
   const tab = tabs.find((t) => t.id === active);
   useEffect(() => {
     window.addEventListener("keydown", onKey);
@@ -119,6 +119,7 @@ export function App() {
         {toasts.map((t) => <div key={t.id} className={`toast ${t.bad ? "bad" : ""}`}><span>{t.text}</span>{t.action && <button className="btn small" onClick={() => (dismiss(t.id), t.action!.run())}>{t.action.label}</button>}<button className="btn icon small" aria-label="Dismiss" onClick={() => dismiss(t.id)}><X size={14} /></button></div>)}
       </div>
       <Dialogs />
+      {blocking && <div className="veil" role="alertdialog" aria-busy="true" aria-label={blocking}><div className="modal"><p>{blocking}</p></div></div>}
       <div className="dropveil" aria-hidden>Drop files to open them</div>
     </div>
   );

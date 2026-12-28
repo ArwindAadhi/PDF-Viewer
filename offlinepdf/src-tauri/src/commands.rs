@@ -243,6 +243,28 @@ pub struct Info {
     path: String,
 }
 #[tauri::command(async)]
+pub fn form_type(app: State<App>, doc: u32) -> Res<i32> {
+    Ok(app.engine()?.form_type(app.doc(doc)?.source(0)?.engine)?)
+}
+/// Names of every field that can be filled in, for clearing a form.
+#[tauri::command(async)]
+pub fn form_names(app: State<App>, doc: u32) -> Res<Vec<String>> {
+    let (d, e) = (app.doc(doc)?, app.engine()?);
+    let s = d.source(0)?;
+    let mut out = std::collections::BTreeSet::new();
+    for p in 0..s.count {
+        for a in e.annots(s.engine, p)? {
+            if let Some(f) = a.field {
+                // 2 to 6: check box, radio button, choice lists, text. Flag 1 means read-only.
+                if (2..=6).contains(&f.kind) && f.flags & 1 == 0 && !f.name.is_empty() {
+                    out.insert(f.name);
+                }
+            }
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+#[tauri::command(async)]
 pub fn document_info(app: State<App>, doc: u32) -> Res<Info> {
     let d = app.doc(doc)?;
     let engine = app.engine()?.info(d.source(0)?.engine)?;
@@ -355,9 +377,23 @@ pub fn save_reading(app: State<App>, doc: u32, page: u32, view: Value) -> Res<()
     Ok(app.store.set_reading(app.doc(doc)?.db, page, &view)?)
 }
 
+/// Bookmarks are stored by page of the saved file and shown at the place that page has now.
+fn marks(app: &App, d: &OpenDoc) -> Res<Vec<document_storage::Bookmark>> {
+    let s = lock(&d.session).state().clone();
+    let mut v = app.store.bookmarks(d.db)?;
+    v.retain_mut(|b| {
+        let at = s
+            .pages
+            .iter()
+            .position(|p| p.src == Some(0) && p.index as i64 == b.page);
+        at.map(|i| b.page = i as _).is_some()
+    });
+    v.sort_by_key(|b| (b.page, b.id));
+    Ok(v)
+}
 #[tauri::command(async)]
 pub fn bookmarks(app: State<App>, doc: u32) -> Res<Vec<document_storage::Bookmark>> {
-    Ok(app.store.bookmarks(app.doc(doc)?.db)?)
+    marks(&app, &*app.doc(doc)?)
 }
 #[tauri::command(async)]
 pub fn add_bookmark(
@@ -367,8 +403,12 @@ pub fn add_bookmark(
     title: String,
 ) -> Res<Vec<document_storage::Bookmark>> {
     let d = app.doc(doc)?;
-    app.store.add_bookmark(d.db, page, title.trim())?;
-    Ok(app.store.bookmarks(d.db)?)
+    let at = lock(&d.session).state().pages.get(page as usize).cloned();
+    match at {
+        Some(p) if p.src == Some(0) => app.store.add_bookmark(d.db, p.index, title.trim())?,
+        _ => return Err("Save the document first to bookmark a page that was added.".into()),
+    }
+    marks(&app, &d)
 }
 #[tauri::command(async)]
 pub fn edit_bookmark(
@@ -381,7 +421,7 @@ pub fn edit_bookmark(
         Some(t) => app.store.rename_bookmark(id, t.trim())?,
         None => app.store.remove_bookmark(id)?,
     }
-    Ok(app.store.bookmarks(app.doc(doc)?.db)?)
+    marks(&app, &*app.doc(doc)?)
 }
 
 /// Opens a web or mail link in the default program. The interface asks the reader first.

@@ -62,7 +62,7 @@ export function onKey(e: KeyboardEvent) {
     e.preventDefault();
     f();
   };
-  if (s.dialogs.length) return;
+  if (s.dialogs.length || s.blocking) return void (c && e.preventDefault());
   if (c && k === "o") return did(openDialog);
   if (c && e.shiftKey && k === "t") return did(reopenClosed);
   if (e.key === "F1") return did(() => set((x) => ({ dialogs: [...x.dialogs, { id: -1, kind: "keys", props: {}, done: () => set((y) => ({ dialogs: y.dialogs.filter((d) => d.id !== -1) })) }] })));
@@ -76,6 +76,7 @@ export function onKey(e: KeyboardEvent) {
   if (c && k === "w") return did(() => closeTab(t.id));
   if (c && k === "f") return did(() => (set({ searchOpen: true, chrome: s.chrome === "present" ? s.chrome : "full" }), setTimeout(() => document.querySelector<HTMLInputElement>("#find")?.select(), 30)));
   if (c && k === "s") return did(() => hooks.save(t.id, e.shiftKey));
+  if (c && k === "p") return did(() => hooks.print(t.id));
   if (e.key === "F3" || (c && k === "g")) return did(() => t.search && showHit(t.id, t.search.at + (e.shiftKey ? -1 : 1)));
   if (c && (k === "=" || k === "+")) return did(() => v?.zoomBy(1.2));
   if (c && k === "-") return did(() => v?.zoomBy(1 / 1.2));

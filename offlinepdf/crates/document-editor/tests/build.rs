@@ -339,11 +339,10 @@ fn annotations_look_right_and_stay_editable() {
     let b = fixture("17_mixed_sizes.pdf");
     let mut s = Session::new(8);
     let p = 1; // 595 x 842, not rotated
-    let mut v = vec![];
-    v.push(Annot {
+    let mut v = vec![Annot {
         quads: vec![[300.0, 700.0, 400.0, 720.0]],
         ..annot(Highlight, p, [300.0, 700.0, 400.0, 720.0])
-    });
+    }];
     v.push(Annot {
         fill: Some("#00ff00".into()),
         ..annot(Rect, p, [100.0, 500.0, 200.0, 600.0])

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { FileText, FolderInput, FolderOpen, Wand2 } from "lucide-react";
+import { Combine, FileText, FolderInput, FolderOpen, Wand2 } from "lucide-react";
 import { call } from "../api";
 import { openDialog } from "../commands";
 import { features } from "../features";
 import { fail, set, useStore } from "../store";
 import type { DocRow } from "../types";
 import { when } from "../ui/bits";
+import { merge } from "../reader/save";
 import { importDialog, openRow, Thumb } from "./Library";
 
 interface Conversion { id: number; source: string; target: string; outputs: string[]; status: string; started: number }
@@ -25,6 +26,7 @@ export function Home() {
       <div className="quick">
         <button onClick={openDialog}><FolderOpen size={20} /><b>Open a PDF</b><span>Ctrl+O, or drop files anywhere</span></button>
         <button onClick={() => importDialog(true)}><FolderInput size={20} /><b>Add a folder</b><span>List its documents in your library</span></button>
+        <button onClick={() => merge()}><Combine size={20} /><b>Merge PDFs</b><span>Join files, or only some of their pages</span></button>
         {features.Convert && <button onClick={() => set({ screen: "convert" })}><Wand2 size={20} /><b>Convert files</b><span>PDF, Office, pictures and text</span></button>}
       </div>
       {!rows.length && <div className="empty big"><FileText size={34} /><h2>Your documents will appear here</h2><p>Everything stays on this computer. Nothing is uploaded.</p></div>}

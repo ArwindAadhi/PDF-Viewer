@@ -12,6 +12,8 @@ tauri-build = "2.8"
 pdf-engine = { path = "../crates/pdf-engine" }
 document-core = { path = "../crates/document-core" }
 document-storage = { path = "../crates/document-storage" }
+document-editor = { path = "../crates/document-editor" }
+getrandom = "0.3"
 tauri = "2.13"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2.5"
@@ -21,3 +23,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 blake3 = "1"
 open = "5"
 trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_UI_WindowsAndMessaging"] }

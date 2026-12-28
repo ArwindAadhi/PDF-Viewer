@@ -138,7 +138,7 @@ function Outline({ tab }: { tab: Tab }) {
   const [file, setFile] = useState<OutlineNode[] | null>(null);
   useEffect(() => {
     call<OutlineNode[]>("outline", { doc: tab.id }).then(setFile).catch(fail);
-  }, [tab.id, tab.state.pages.length]);
+  }, [tab.id, tab.state.pages.length, tab.state.pages[0]?.key]);
   const items = tab.state.outline ?? file;
   if (!items) return <div className="empty">Loading…</div>;
   return (

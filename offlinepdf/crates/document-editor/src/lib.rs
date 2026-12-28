@@ -17,6 +17,8 @@ pub enum Error {
     Pdf(#[from] lopdf::Error),
     #[error("The password protection of this file cannot be kept while saving. Save a copy without a password instead.")]
     CannotKeepPassword,
+    #[error("This PDF has a digital signature, which any change makes invalid.")]
+    Signed,
 }
 impl From<&str> for Error {
     fn from(s: &str) -> Self {
@@ -60,6 +62,8 @@ pub struct Options {
     pub protection: Protection,
     /// turn annotations and form fields into plain page content
     pub flatten: bool,
+    /// go ahead although digital signatures are lost
+    pub drop_signatures: bool,
     /// for {title} and {date}
     pub title: String,
     pub date: String,
@@ -114,12 +118,16 @@ pub(crate) fn string_of(o: &Object) -> String {
     };
     match b {
         [0xFE, 0xFF, r @ ..] => String::from_utf16_lossy(
-            &r.chunks_exact(2)
+            &r.as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| u16::from_be_bytes([c[0], c[1]]))
                 .collect::<Vec<_>>(),
         ),
         [0xFF, 0xFE, r @ ..] => String::from_utf16_lossy(
-            &r.chunks_exact(2)
+            &r.as_chunks::<2>()
+                .0
+                .iter()
                 .map(|c| u16::from_le_bytes([c[0], c[1]]))
                 .collect::<Vec<_>>(),
         ),
@@ -208,7 +216,7 @@ fn target(doc: &Document, dest: &Object, depth: usize) -> Option<Vec<Object>> {
 fn lookup(doc: &Document, node: &Object, key: &[u8], depth: usize) -> Option<Object> {
     let d = deref(doc, node).as_dict().ok()?;
     if let Ok(v) = d.get(b"Names").and_then(|v| deref(doc, v).as_array()) {
-        for p in v.chunks_exact(2) {
+        for p in v.as_chunks::<2>().0 {
             if matches!(deref(doc, &p[0]), Object::String(s, _) if s == key) {
                 return Some(p[1].clone());
             }
@@ -332,6 +340,10 @@ impl<'a> Builder<'a> {
         ] {
             doc.trailer.remove(k);
         }
+        let signed: Vec<ObjectId> = forms::signatures(&doc);
+        if !signed.is_empty() && !options.drop_signatures {
+            return Err(Error::Signed);
+        }
         let mut b = Builder {
             pages: vec![doc.page_iter().collect()],
             doc,
@@ -347,6 +359,7 @@ impl<'a> Builder<'a> {
             let pages = if used { b.import(i, &s)? } else { vec![] };
             b.pages.push(pages);
         }
+        b.drop_signatures()?;
         b.assemble()?;
         std::mem::take(&mut b.fonts)
             .finish(&mut b.doc)
@@ -603,6 +616,32 @@ impl<'a> Builder<'a> {
             self.doc.catalog_mut()?.remove(b"AcroForm");
         }
         self.info(&state)?;
+        Ok(())
+    }
+
+    /// Signatures cannot survive a rewrite. Their picture stays on the page as plain content, never as a signature.
+    fn drop_signatures(&mut self) -> Result<(), Error> {
+        let signed: HashSet<ObjectId> = forms::signatures(&self.doc).into_iter().collect();
+        if signed.is_empty() {
+            return Ok(());
+        }
+        for p in self.pages.concat() {
+            let hit = |doc: &Document, a: &Object| {
+                a.as_reference().is_ok_and(|r| signed.contains(&r)) && doc.get_dictionary(p).is_ok()
+            };
+            if annots(&self.doc, p).iter().any(|a| hit(&self.doc, a)) {
+                let flat = inherited(&self.doc, p);
+                self.doc.objects.insert(p, flat.into());
+                self.flatten_some(p, &signed)?;
+            }
+        }
+        forms::prune(&mut self.doc, &signed)?;
+        if let Some(mut f) = forms::acroform(&self.doc) {
+            f.remove(b"SigFlags");
+            let id = self.doc.add_object(f);
+            self.doc.catalog_mut()?.set("AcroForm", id);
+        }
+        self.doc.catalog_mut()?.remove(b"Perms");
         Ok(())
     }
 
@@ -864,13 +903,25 @@ impl<'a> Builder<'a> {
 
     /// Draws annotations of the chosen kinds into the page and removes them.
     fn flatten(&mut self, page: ObjectId, which: impl Fn(&str) -> bool) -> Result<(), Error> {
+        self.flatten_if(page, |k, _| which(k))
+    }
+    fn flatten_some(&mut self, page: ObjectId, ids: &HashSet<ObjectId>) -> Result<(), Error> {
+        self.flatten_if(page, |_, a| {
+            a.as_reference().is_ok_and(|r| ids.contains(&r))
+        })
+    }
+    fn flatten_if(
+        &mut self,
+        page: ObjectId,
+        which: impl Fn(&str, &Object) -> bool,
+    ) -> Result<(), Error> {
         let (mut keep, mut draw, mut ops) = (vec![], vec![], String::new());
         for a in annots(&self.doc, page) {
             let Ok(d) = deref(&self.doc, &a).as_dict() else {
                 continue;
             };
             let kind = d.get(b"Subtype").map(name_of).unwrap_or_default();
-            if !which(&kind) || kind == "Link" {
+            if !which(&kind, &a) || kind == "Link" {
                 keep.push(a);
                 continue;
             }
@@ -922,10 +973,10 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let (sx, sy) = ((r[2] - r[0]) / (hi.0 - lo.0), (r[3] - r[1]) / (hi.1 - lo.1));
-            let name = format!("OfPdfFlat{}", draw.len());
-            let _ = write!(
+            let name = format!("OfPdfFlat{}_{}", id.0, draw.len());
+            let _ = writeln!(
                 ops,
-                "q {}/{name} Do Q\n",
+                "q {}/{name} Do Q",
                 shapes::cm([sx, 0.0, 0.0, sy, r[0] - lo.0 * sx, r[1] - lo.1 * sy])
             );
             draw.push((name, id));
