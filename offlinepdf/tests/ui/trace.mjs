@@ -1,0 +1,21 @@
+// Chromium trace of the first document open: prints the longest events between open and first paint.
+import { launch, sleep } from "./driver.mjs";
+const a = await launch({ name: "trace", port: 9333 });
+await sleep(1500);
+const c = await a.page.context().browser().newBrowserCDPSession();
+const events = [];
+c.on("Tracing.dataCollected", (e) => events.push(...e.value));
+await c.send("Tracing.start", { transferMode: "ReportEvents", traceConfig: { includedCategories: ["devtools.timeline", "gpu", "viz", "cc", "blink", "toplevel", "skia", "loading"] } });
+await a.open(a.file(process.argv[2] ?? "11_text_100p.pdf"));
+await a.painted();
+await sleep(500);
+const t = await a.page.evaluate(() => { const t = window.offlinepdf.timings.at(-1); performance.mark("zero", { startTime: t.start }); return { first: t.first - t.start, start: t.start, now: performance.now() }; });
+const done = new Promise((r) => c.once("Tracing.tracingComplete", r));
+await c.send("Tracing.end");
+await done;
+const names = new Map(events.filter((e) => e.name === "thread_name").map((e) => [e.pid + "/" + e.tid, e.args.name]));
+const t0 = Math.min(...events.filter((e) => e.ts > 0).map((e) => e.ts));
+const fc = events.filter((e) => e.name === "FunctionCall" || e.name === "EvaluateScript").map((e) => e.ts);
+console.log("first paint", Math.round(t.first), "ms; script starts", Math.round((Math.min(...fc) - t0) / 1000));
+for (const e of events.filter((e) => e.ph === "X" && e.dur > 15000).sort((x, y) => x.ts - y.ts || y.dur - x.dur).slice(0, 60)) console.log(String(Math.round((e.ts - t0) / 1000)).padStart(6), String(Math.round(e.dur / 1000)).padStart(5), names.get(e.pid + "/" + e.tid)?.slice(0, 22).padEnd(22), e.name, JSON.stringify(e.args).slice(0, 110));
+await a.close();

@@ -9,7 +9,16 @@ use tauri::{ipc::Channel, State};
 
 #[tauri::command(async)]
 pub fn library(app: State<App>) -> Res<Vec<LibRow>> {
-    Ok(app.store.all()?.into_iter().map(|d| LibRow { missing: !Path::new(&d.path).exists(), category: document_core::kind::Kind::from_ext(&d.kind).category(), doc: d }).collect())
+    Ok(app
+        .store
+        .all()?
+        .into_iter()
+        .map(|d| LibRow {
+            missing: !Path::new(&d.path).exists(),
+            category: document_core::kind::Kind::from_ext(&d.kind).category(),
+            doc: d,
+        })
+        .collect())
 }
 #[derive(Serialize)]
 pub struct LibRow {
@@ -30,19 +39,31 @@ const MAX_IMPORT: usize = 20_000;
 #[tauri::command(async)]
 pub fn import(app: State<App>, paths: Vec<String>) -> Res<Imported> {
     let mut out = Imported::default();
-    let mut todo: Vec<(PathBuf, bool)> = paths.into_iter().map(|p| (PathBuf::from(p), true)).collect();
+    let mut todo: Vec<(PathBuf, bool)> = paths
+        .into_iter()
+        .map(|p| (PathBuf::from(p), true))
+        .collect();
     let mut seen = 0;
     while let Some((p, chosen)) = todo.pop() {
         if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
-            todo.extend(std::fs::read_dir(&p).into_iter().flatten().flatten().map(|e| (e.path(), false)));
+            todo.extend(
+                std::fs::read_dir(&p)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .map(|e| (e.path(), false)),
+            );
             continue;
         }
         seen += 1;
         if seen > MAX_IMPORT {
-            out.skipped.push(format!("Stopped after {MAX_IMPORT} files."));
+            out.skipped
+                .push(format!("Stopped after {MAX_IMPORT} files."));
             break;
         }
-        let known = document_core::kind::Kind::from_ext(&p.extension().unwrap_or_default().to_string_lossy()) != document_core::kind::Kind::Unknown;
+        let known = document_core::kind::Kind::from_ext(
+            &p.extension().unwrap_or_default().to_string_lossy(),
+        ) != document_core::kind::Kind::Unknown;
         if !chosen && !known {
             continue;
         }
@@ -52,7 +73,9 @@ pub fn import(app: State<App>, paths: Vec<String>) -> Res<Imported> {
                 app.store.set_flag(&[id], "in_library", true)?;
                 out.added += 1;
             }
-            Ok(f) => out.skipped.push(format!("{}: unsupported file type", f.name)),
+            Ok(f) => out
+                .skipped
+                .push(format!("{}: unsupported file type", f.name)),
             Err(e) => out.skipped.push(e),
         }
     }
@@ -80,7 +103,11 @@ pub fn collections(app: State<App>) -> Res<Vec<Collection>> {
     Ok(app.store.collections()?)
 }
 #[tauri::command(async)]
-pub fn collection_edit(app: State<App>, id: Option<i64>, name: Option<String>) -> Res<Vec<Collection>> {
+pub fn collection_edit(
+    app: State<App>,
+    id: Option<i64>,
+    name: Option<String>,
+) -> Res<Vec<Collection>> {
     match (id, name) {
         (None, Some(n)) => drop(app.store.create_collection(&n)?),
         (Some(i), Some(n)) => app.store.rename_collection(i, &n)?,
@@ -105,19 +132,29 @@ fn not_open(app: &App, p: &Path) -> Res<()> {
 pub fn rename_file(app: State<App>, id: i64, name: String) -> Res<DocRow> {
     let d = app.store.get(id)?;
     let (from, name) = (PathBuf::from(&d.path), name.trim());
-    if name.is_empty() || name.ends_with('.') || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) || name.chars().any(char::is_control) {
+    if name.is_empty()
+        || name.ends_with('.')
+        || name.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|'])
+        || name.chars().any(char::is_control)
+    {
         return Err("That file name is not allowed in Windows.".into());
     }
     not_open(&app, &from)?;
     let mut to = from.with_file_name(name);
     if to.extension() != from.extension() {
-        to = from.with_file_name(format!("{name}.{}", from.extension().unwrap_or_default().to_string_lossy()));
+        to = from.with_file_name(format!(
+            "{name}.{}",
+            from.extension().unwrap_or_default().to_string_lossy()
+        ));
     }
     if to == from {
         return Ok(d);
     }
     // A change of letter case is the same file on Windows, so it is allowed.
-    if to.exists() && files::canonical(&to)?.to_string_lossy().to_lowercase() != from.to_string_lossy().to_lowercase() {
+    if to.exists()
+        && files::canonical(&to)?.to_string_lossy().to_lowercase()
+            != from.to_string_lossy().to_lowercase()
+    {
         return Err(format!("{} already exists in that folder.", files::name(&to)).into());
     }
     std::fs::rename(&from, &to).map_err(|e| files::describe(&from, &e))?;
@@ -126,14 +163,30 @@ pub fn rename_file(app: State<App>, id: i64, name: String) -> Res<DocRow> {
 
 /// First free name: "a.pdf", "a (2).pdf", ...
 pub fn free_name(p: &Path) -> PathBuf {
-    let (stem, ext) = (p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default());
-    std::iter::once(p.to_path_buf()).chain((2..).map(|i| p.with_file_name(format!("{stem} ({i}){ext}")))).find(|c| !c.exists()).unwrap()
+    let (stem, ext) = (
+        p.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        p.extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default(),
+    );
+    std::iter::once(p.to_path_buf())
+        .chain((2..).map(|i| p.with_file_name(format!("{stem} ({i}){ext}"))))
+        .find(|c| !c.exists())
+        .unwrap()
 }
 
 /// Copies to a new file; fails if the target exists. A failed copy leaves nothing behind.
 fn copy_new(from: &Path, to: &Path) -> std::io::Result<()> {
-    let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(to)?;
-    let r = std::fs::File::open(from).and_then(|mut f| std::io::copy(&mut f, &mut out)).and_then(|_| out.sync_all());
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
+    let r = std::fs::File::open(from)
+        .and_then(|mut f| std::io::copy(&mut f, &mut out))
+        .and_then(|_| out.sync_all());
     drop(out);
     if r.is_err() {
         let _ = std::fs::remove_file(to);
@@ -167,7 +220,11 @@ pub fn transfer(app: State<App>, ids: Vec<i64>, folder: String, copy: bool) -> R
                     copy_new(&from, &to).map_err(|e| files::describe(&from, &e))?;
                     if hash(&from)? != hash(&to)? {
                         let _ = std::fs::remove_file(&to);
-                        return Err(format!("{} did not copy correctly, so it was not moved.", d.name).into());
+                        return Err(format!(
+                            "{} did not copy correctly, so it was not moved.",
+                            d.name
+                        )
+                        .into());
                     }
                     std::fs::remove_file(&from).map_err(|e| files::describe(&from, &e))?;
                 }
@@ -189,7 +246,11 @@ pub fn recycle(app: State<App>, ids: Vec<i64>) -> Res<Vec<String>> {
     for id in ids {
         let d = app.store.get(id)?;
         let p = PathBuf::from(&d.path);
-        let r = not_open(&app, &p).and_then(|_| trash::delete(&p).map_err(|e| format!("{} could not be moved to the Recycle Bin: {e}", d.name).into()));
+        let r = not_open(&app, &p).and_then(|_| {
+            trash::delete(&p).map_err(|e| {
+                format!("{} could not be moved to the Recycle Bin: {e}", d.name).into()
+            })
+        });
         match r {
             Ok(()) => app.store.remove(&[id])?,
             Err(e) => problems.push(e.message),
@@ -207,7 +268,12 @@ fn hash(p: &Path) -> Res<String> {
 /// Groups of files with identical content. Only files of equal size are read.
 #[tauri::command(async)]
 pub fn duplicates(app: State<App>) -> Res<Vec<Vec<i64>>> {
-    let all: Vec<_> = app.store.all()?.into_iter().filter(|d| Path::new(&d.path).exists()).collect();
+    let all: Vec<_> = app
+        .store
+        .all()?
+        .into_iter()
+        .filter(|d| Path::new(&d.path).exists())
+        .collect();
     let mut by: std::collections::HashMap<(i64, String), Vec<i64>> = Default::default();
     for d in &all {
         if all.iter().filter(|x| x.size == d.size).count() < 2 {
@@ -216,7 +282,9 @@ pub fn duplicates(app: State<App>) -> Res<Vec<Vec<i64>>> {
         let h = match &d.hash {
             Some(h) => h.clone(),
             None => {
-                let Ok(h) = hash(Path::new(&d.path)) else { continue };
+                let Ok(h) = hash(Path::new(&d.path)) else {
+                    continue;
+                };
                 app.store.set_hash(d.id, &h)?;
                 h
             }
@@ -238,12 +306,23 @@ pub fn thumb(app: &App, id: &str) -> Res<Vec<u8>> {
         let (doc, _) = e.open_file(p, None)?;
         let r = e.sizes(doc, 0, 1, prio::THUMBNAIL).and_then(|s| {
             let k = 320.0 / s[0][0].max(s[0][1]);
-            e.render(doc, RenderSpec::new(0, (s[0][0] * k) as u32, (s[0][1] * k) as u32), prio::THUMBNAIL, Arc::default())
+            e.render(
+                doc,
+                RenderSpec::new(0, (s[0][0] * k) as u32, (s[0][1] * k) as u32),
+                prio::THUMBNAIL,
+                Arc::default(),
+            )
         });
         e.close(doc);
         protocol::jpeg(&r?, 320, 80).ok_or("No preview.")?
-    } else if matches!(d.kind.as_str(), "jpg" | "png" | "webp" | "tiff" | "bmp" | "gif") && d.size < 100 << 20 {
-        let img = crate::edit::read_image(&std::fs::read(p).map_err(|e| files::describe(p, &e))?)?.thumbnail(320, 320).to_rgba8();
+    } else if matches!(
+        d.kind.as_str(),
+        "jpg" | "png" | "webp" | "tiff" | "bmp" | "gif"
+    ) && d.size < 100 << 20
+    {
+        let img = crate::edit::read_image(&std::fs::read(p).map_err(|e| files::describe(p, &e))?)?
+            .thumbnail(320, 320)
+            .to_rgba8();
         let mut rgb = image::RgbImage::from_pixel(img.width(), img.height(), image::Rgb([255; 3]));
         for (a, b) in rgb.pixels_mut().zip(img.pixels()) {
             let k = b[3] as u32;
@@ -252,7 +331,9 @@ pub fn thumb(app: &App, id: &str) -> Res<Vec<u8>> {
             }
         }
         let mut v = vec![];
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut v, 80).encode_image(&rgb).map_err(|e| e.to_string())?;
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut v, 80)
+            .encode_image(&rgb)
+            .map_err(|e| e.to_string())?;
         v
     } else {
         return Err("No preview.".into());
@@ -272,25 +353,41 @@ pub struct IndexProgress {
 pub fn build_index(app: State<App>, id: String, on: Channel<IndexProgress>) -> Res<u32> {
     let stop = Arc::<std::sync::atomic::AtomicBool>::default();
     lock(&app.cancels).insert(id.clone(), stop.clone());
-    let todo: Vec<_> = app.store.all()?.into_iter().filter(|d| d.kind == "pdf" && !d.indexed && Path::new(&d.path).exists()).collect();
+    let todo: Vec<_> = app
+        .store
+        .all()?
+        .into_iter()
+        .filter(|d| d.kind == "pdf" && !d.indexed && Path::new(&d.path).exists())
+        .collect();
     let (e, total) = (app.engine()?, todo.len() as u32);
     let mut count = 0;
     for (i, d) in todo.iter().enumerate() {
-        let _ = on.send(IndexProgress { done: i as u32, total, name: d.name.clone() });
+        let _ = on.send(IndexProgress {
+            done: i as u32,
+            total,
+            name: d.name.clone(),
+        });
         // Encrypted or damaged files are skipped, not fatal.
-        let Ok((doc, n)) = e.open_file(Path::new(&d.path), None) else { continue };
+        let Ok((doc, n)) = e.open_file(Path::new(&d.path), None) else {
+            continue;
+        };
         let mut pages = vec![];
         for p in 0..n {
             if stop.load(std::sync::atomic::Ordering::Relaxed) {
                 break;
             }
-            pages.push(e.text(doc, p, prio::BACKGROUND).map(|t| t.string()).unwrap_or_default());
+            pages.push(
+                e.text(doc, p, prio::BACKGROUND)
+                    .map(|t| t.string())
+                    .unwrap_or_default(),
+            );
         }
         e.close(doc);
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
             break;
         }
-        app.store.index(d.id, &format!("{}-{}", d.size, d.mtime), &pages)?;
+        app.store
+            .index(d.id, &format!("{}-{}", d.size, d.mtime), &pages)?;
         app.store.set_info(d.id, Some(n), None)?;
         count += 1;
     }

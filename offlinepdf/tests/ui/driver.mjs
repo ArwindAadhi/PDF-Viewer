@@ -17,7 +17,7 @@ export async function launch({ name, port, args = [], keepData = false }) {
   if (!keepData) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   mkdirSync(path.join(dir, "files"), { recursive: true });
   const t0 = performance.now();
-  const proc = spawn(exe, args, { env: { ...process.env, OFFLINEPDF_DATA: path.join(dir, "data"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: "inherit" });
+  const proc = spawn(exe, args, { env: { ...process.env, OFFLINEPDF_DATA: path.join(dir, "data"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} ${process.env.EXTRA_ARGS ?? ""}` }, stdio: "inherit" });
   let browser;
   for (let i = 0; !browser; i++) {
     try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch (e) { if (i > 100 || proc.exitCode !== null) throw e; await sleep(100); }
@@ -25,6 +25,7 @@ export async function launch({ name, port, args = [], keepData = false }) {
   let page;
   while (!(page = browser.contexts()[0]?.pages().find((p) => p.url().includes("tauri.localhost")))) await sleep(50);
   const errors = [];
+  page.setDefaultTimeout(8000);
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.waitForFunction(() => window.offlinepdf?.state().ready, null, { timeout: 20000 });
@@ -37,11 +38,16 @@ export async function launch({ name, port, args = [], keepData = false }) {
     invoke: (c, a) => page.evaluate(([c, a]) => window.__TAURI_INTERNALS__.invoke(c, a), [c, a]),
     /** Answers the next native file dialogs from the test instead of showing them. */
     answer: (...v) => page.evaluate((v) => {
-      const t = window.__TAURI_INTERNALS__;
-      t.__real ??= t.invoke;
-      const q = [...v];
-      t.invoke = (c, a, o) => (c.startsWith("plugin:dialog|") && q.length ? Promise.resolve(q.shift()) : t.__real(c, a, o));
+      window.__answers = [...v];
+      if (window.__fetch) return;
+      window.__fetch = window.fetch;
+      window.fetch = (u, o) => (decodeURIComponent(String(u)).includes("plugin:dialog|") && window.__answers.length
+        ? Promise.resolve(new Response(JSON.stringify(window.__answers.shift()), { headers: { "Content-Type": "application/json", "Tauri-Response": "ok" } }))
+        : window.__fetch(u, o));
     }, v),
+    /** Catches copied text inside the page, so tests never touch the real clipboard. */
+    catchCopies: () => page.evaluate(() => { Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async (t) => void (window.__copied = t) }); }),
+    copied: () => page.evaluate(() => window.__copied ?? null),
     painted: (i = 0) => page.waitForFunction((i) => { const c = document.querySelector(`.page[data-index="${i}"] canvas`); return c && c.width > 50; }, i, { timeout: 15000 }),
     shot: (n) => page.screenshot({ path: path.join(scratch, `${n}.png`) }),
     close: async () => { await browser.close().catch(() => {}); proc.kill(); await sleep(300); },
@@ -51,7 +57,10 @@ export async function launch({ name, port, args = [], keepData = false }) {
 export const checks = [];
 export async function check(name, f) {
   const t = performance.now();
-  try { await f(); checks.push([name, true]); console.log(`PASS ${name} (${Math.round(performance.now() - t)} ms)`); }
+  try {
+    let timer;
+    await Promise.race([f(), new Promise((_, no) => (timer = setTimeout(() => no(new Error("took longer than 60 s")), 60000)))]).finally(() => clearTimeout(timer));
+    checks.push([name, true]); console.log(`PASS ${name} (${Math.round(performance.now() - t)} ms)`); }
   catch (e) { checks.push([name, false]); console.log(`FAIL ${name}: ${String(e.message ?? e).split("\n").slice(0, 4).join(" | ")}`); }
 }
 export const eq = (a, b, m = "") => { const [x, y] = [JSON.stringify(a), JSON.stringify(b)]; if (x !== y) throw new Error(`${m} expected ${y}, got ${x}`); };

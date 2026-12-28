@@ -7,7 +7,11 @@ pub struct Options {
 }
 
 fn fold(c: char, match_case: bool) -> char {
-    if match_case { c } else { c.to_lowercase().next().unwrap_or(c) }
+    if match_case {
+        c
+    } else {
+        c.to_lowercase().next().unwrap_or(c)
+    }
 }
 
 /// Folded characters with the index each came from; whitespace runs become one space.
@@ -27,7 +31,10 @@ fn normalize(chars: impl Iterator<Item = char>, match_case: bool) -> Vec<(char, 
 
 /// Matches as (start, end) character positions in `text`; end is exclusive.
 pub fn find(text: &[char], query: &str, o: Options) -> Vec<(u32, u32)> {
-    let mut q: Vec<char> = normalize(query.chars(), o.match_case).into_iter().map(|c| c.0).collect();
+    let mut q: Vec<char> = normalize(query.chars(), o.match_case)
+        .into_iter()
+        .map(|c| c.0)
+        .collect();
     while q.last() == Some(&' ') {
         q.pop();
     }
@@ -77,14 +84,27 @@ pub fn snippet(text: &[char], (a, b): (u32, u32)) -> (String, u32, u32) {
 mod tests {
     use super::*;
     fn f(t: &str, q: &str, c: bool, w: bool) -> Vec<(u32, u32)> {
-        find(&t.chars().collect::<Vec<_>>(), q, Options { match_case: c, whole_word: w })
+        find(
+            &t.chars().collect::<Vec<_>>(),
+            q,
+            Options {
+                match_case: c,
+                whole_word: w,
+            },
+        )
     }
     #[test]
     fn case_words_and_line_breaks() {
-        assert_eq!(f("The cat. Concat THE", "the", false, false), [(0, 3), (16, 19)]);
+        assert_eq!(
+            f("The cat. Concat THE", "the", false, false),
+            [(0, 3), (16, 19)]
+        );
         assert_eq!(f("The cat. Concat THE", "the", true, false), []);
         assert_eq!(f("The cat. Concat", "cat", false, true), [(4, 7)]);
-        assert_eq!(f("open\nsource  code", "open source code", false, false), [(0, 17)]);
+        assert_eq!(
+            f("open\nsource  code", "open source code", false, false),
+            [(0, 17)]
+        );
         assert_eq!(f("aaaa", "aa", false, false), [(0, 2), (2, 4)]);
         assert_eq!(f("abc", "  ", false, false), []);
         assert_eq!(f("தமிழ் மொழி", "மொழி", false, false), [(6, 10)]);
@@ -95,6 +115,9 @@ mod tests {
         let t: Vec<char> = "one two three\nfour needle five".chars().collect();
         let m = f("one two three\nfour needle five", "needle", false, false)[0];
         let (s, a, b) = snippet(&t, m);
-        assert_eq!((&s[a as usize..b as usize], s.contains("three four")), ("needle", true));
+        assert_eq!(
+            (&s[a as usize..b as usize], s.contains("three four")),
+            ("needle", true)
+        );
     }
 }

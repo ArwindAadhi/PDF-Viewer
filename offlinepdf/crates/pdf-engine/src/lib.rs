@@ -140,7 +140,16 @@ pub struct RenderSpec {
 }
 impl RenderSpec {
     pub fn new(page: u32, width: u32, height: u32) -> Self {
-        Self { page, width, height, rotate: 0, crop: None, budget: None, hide_annots: vec![], draw_annots: true }
+        Self {
+            page,
+            width,
+            height,
+            rotate: 0,
+            crop: None,
+            budget: None,
+            hide_annots: vec![],
+            draw_annots: true,
+        }
     }
 }
 
@@ -168,7 +177,7 @@ impl Bitmap {
     pub fn to_rgb(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity((self.width * self.height * 3) as usize);
         for row in self.data.chunks_exact(self.stride) {
-            for p in row[..self.width as usize * 3].chunks_exact(3) {
+            for p in row[..self.width as usize * 3].as_chunks::<3>().0 {
                 out.extend_from_slice(&[p[2], p[1], p[0]]);
             }
         }
@@ -244,7 +253,10 @@ impl Source {
 }
 unsafe extern "C" fn get_block(p: *mut c_void, pos: u32, buf: *mut u8, size: u32) -> i32 {
     let src = &mut *(p as *mut Source);
-    src.read(pos as u64, std::slice::from_raw_parts_mut(buf, size as usize)) as i32
+    src.read(
+        pos as u64,
+        std::slice::from_raw_parts_mut(buf, size as usize),
+    ) as i32
 }
 
 struct Doc {
@@ -299,7 +311,11 @@ impl Ctx {
         if index >= doc.pages {
             return Err(PdfError::BadPage(index + 1));
         }
-        if let Some(i) = self.open.iter().position(|p| p.doc == id && p.index == index && !p.busy) {
+        if let Some(i) = self
+            .open
+            .iter()
+            .position(|p| p.doc == id && p.index == index && !p.busy)
+        {
             let mut p = self.open.remove(i);
             p.busy = true;
             let ptr = p.ptr;
@@ -311,11 +327,18 @@ impl Ctx {
             return Err(PdfError::BadPage(index + 1));
         }
         while self.open.len() >= OPEN_PAGES {
-            let Some(i) = self.open.iter().position(|p| !p.busy) else { break };
+            let Some(i) = self.open.iter().position(|p| !p.busy) else {
+                break;
+            };
             let old = self.open.remove(i);
             unsafe { (self.api.FPDF_ClosePage)(old.ptr) };
         }
-        self.open.push(OpenPage { doc: id, index, ptr, busy: true });
+        self.open.push(OpenPage {
+            doc: id,
+            index,
+            ptr,
+            busy: true,
+        });
         Ok(ptr)
     }
 
@@ -325,7 +348,12 @@ impl Ctx {
         }
     }
 
-    fn with_page<R>(&mut self, id: DocId, index: u32, f: impl FnOnce(&mut Self, Ptr) -> Result<R>) -> Result<R> {
+    fn with_page<R>(
+        &mut self,
+        id: DocId,
+        index: u32,
+        f: impl FnOnce(&mut Self, Ptr) -> Result<R>,
+    ) -> Result<R> {
         let p = self.acquire(id, index)?;
         let r = f(self, p);
         self.release(p);
@@ -364,21 +392,65 @@ impl Ctx {
         if len > u32::MAX as u64 {
             return Err(PdfError::Io("files over 4 GB are not supported".into()));
         }
-        let source = Box::into_raw(Box::new(Source { file, len, block: vec![], block_at: 0 }));
-        let mut access = Box::new(FileAccess { len: len as _, get_block, param: source as *mut c_void });
+        let source = Box::into_raw(Box::new(Source {
+            file,
+            len,
+            block: vec![],
+            block_at: 0,
+        }));
+        let mut access = Box::new(FileAccess {
+            len: len as _,
+            get_block,
+            param: source as *mut c_void,
+        });
         let pw = c_password(password)?;
-        let ptr = unsafe { (self.api.FPDF_LoadCustomDocument)(&mut *access, pw.as_ref().map_or(std::ptr::null(), |p| p.as_ptr())) };
-        self.finish_open(id, Doc { ptr, form: std::ptr::null_mut(), _form_info: None, _access: Some(access), source, _mem: None, pages: 0 })
+        let ptr = unsafe {
+            (self.api.FPDF_LoadCustomDocument)(
+                &mut *access,
+                pw.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+            )
+        };
+        self.finish_open(
+            id,
+            Doc {
+                ptr,
+                form: std::ptr::null_mut(),
+                _form_info: None,
+                _access: Some(access),
+                source,
+                _mem: None,
+                pages: 0,
+            },
+        )
     }
 
     fn open_mem(&mut self, id: DocId, data: Vec<u8>, password: Option<&str>) -> Result<u32> {
         let pw = c_password(password)?;
-        let ptr = unsafe { (self.api.FPDF_LoadMemDocument64)(data.as_ptr() as _, data.len(), pw.as_ref().map_or(std::ptr::null(), |p| p.as_ptr())) };
-        self.finish_open(id, Doc { ptr, form: std::ptr::null_mut(), _form_info: None, _access: None, source: std::ptr::null_mut(), _mem: Some(data), pages: 0 })
+        let ptr = unsafe {
+            (self.api.FPDF_LoadMemDocument64)(
+                data.as_ptr() as _,
+                data.len(),
+                pw.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+            )
+        };
+        self.finish_open(
+            id,
+            Doc {
+                ptr,
+                form: std::ptr::null_mut(),
+                _form_info: None,
+                _access: None,
+                source: std::ptr::null_mut(),
+                _mem: Some(data),
+                pages: 0,
+            },
+        )
     }
 
     fn close(&mut self, id: DocId) {
-        let Some(doc) = self.docs.remove(&id) else { return };
+        let Some(doc) = self.docs.remove(&id) else {
+            return;
+        };
         let api = &self.api;
         self.open.retain(|p| {
             if p.doc == id {
@@ -402,7 +474,10 @@ impl Ctx {
                 if (c.api.FPDF_GetPageBoundingBox)(p, &mut r) == 0 {
                     return Err(PdfError::BadPage(index + 1));
                 }
-                Ok(PageGeom { bbox: [r.left, r.bottom, r.right, r.top], rot: ((c.api.FPDFPage_GetRotation)(p) & 3) as u8 })
+                Ok(PageGeom {
+                    bbox: [r.left, r.bottom, r.right, r.top],
+                    rot: ((c.api.FPDFPage_GetRotation)(p) & 3) as u8,
+                })
             }
         })
     }
@@ -410,9 +485,14 @@ impl Ctx {
     /// The form handle draws field values that have no stored appearance.
     fn form(&mut self, id: DocId) -> Ptr {
         let init = self.api.FPDFDOC_InitFormFillEnvironment;
-        let Some(doc) = self.docs.get_mut(&id) else { return std::ptr::null_mut() };
+        let Some(doc) = self.docs.get_mut(&id) else {
+            return std::ptr::null_mut();
+        };
         if doc._form_info.is_none() {
-            let mut info = Box::new(FormFillInfo { version: 1, callbacks: [0; 40] });
+            let mut info = Box::new(FormFillInfo {
+                version: 1,
+                callbacks: [0; 40],
+            });
             doc.form = unsafe { init(doc.ptr, &mut *info) };
             doc._form_info = Some(info);
         }
@@ -428,8 +508,16 @@ impl Ctx {
             return Err(PdfError::TooLarge);
         }
         let started = Instant::now();
-        let form = if spec.draw_annots { self.form(id) } else { std::ptr::null_mut() };
-        let geom = if spec.crop.is_some() { Some(self.geometry(id, spec.page)?) } else { None };
+        let form = if spec.draw_annots {
+            self.form(id)
+        } else {
+            std::ptr::null_mut()
+        };
+        let geom = if spec.crop.is_some() {
+            Some(self.geometry(id, spec.page)?)
+        } else {
+            None
+        };
         self.with_page(id, spec.page, |c, page| {
             let (sx, sy, sw, sh) = match (spec.crop, geom) {
                 (Some(crop), Some(g)) => placement(g, crop, spec.rotate, w, h),
@@ -438,16 +526,38 @@ impl Ctx {
             let stride = (w as usize * 3 + 3) & !3;
             let mut data = vec![0xFFu8; stride * h as usize];
             let hidden = c.hide(page, &spec.hide_annots);
-            let bmp = unsafe { (c.api.FPDFBitmap_CreateEx)(w as i32, h as i32, BGR, data.as_mut_ptr() as _, stride as i32) };
+            let bmp = unsafe {
+                (c.api.FPDFBitmap_CreateEx)(
+                    w as i32,
+                    h as i32,
+                    BGR,
+                    data.as_mut_ptr() as _,
+                    stride as i32,
+                )
+            };
             if bmp.is_null() {
                 return Err(PdfError::Engine("bitmap".into()));
             }
             let flags = if spec.draw_annots { ANNOT_FLAG } else { 0 };
             let queue = c.queue.clone();
-            let state = PauseState { cancel, queue: &queue, prio: c.current, may_yield: c.depth < 2, deadline: spec.budget.map(|b| started + b) };
-            let mut pause = Pause { version: 1, need_to_pause_now: need_pause, user: &state as *const _ as *mut c_void };
+            let state = PauseState {
+                cancel,
+                queue: &queue,
+                prio: c.current,
+                may_yield: c.depth < 2,
+                deadline: spec.budget.map(|b| started + b),
+            };
+            let mut pause = Pause {
+                version: 1,
+                need_to_pause_now: need_pause,
+                user: &state as *const _ as *mut c_void,
+            };
             let rot = (spec.rotate & 3) as i32;
-            let mut status = unsafe { (c.api.FPDF_RenderPageBitmap_Start)(bmp, page, sx, sy, sw, sh, rot, flags, &mut pause) };
+            let mut status = unsafe {
+                (c.api.FPDF_RenderPageBitmap_Start)(
+                    bmp, page, sx, sy, sw, sh, rot, flags, &mut pause,
+                )
+            };
             let mut outcome = Ok(true);
             while status == 1 {
                 if cancel.load(Ordering::Relaxed) {
@@ -474,7 +584,13 @@ impl Ctx {
                 }
                 (c.api.FPDFBitmap_Destroy)(bmp);
             }
-            outcome.map(|complete| Bitmap { width: w, height: h, stride, data, complete })
+            outcome.map(|complete| Bitmap {
+                width: w,
+                height: h,
+                stride,
+                data,
+                complete,
+            })
         })
     }
 
@@ -510,7 +626,9 @@ impl Ctx {
                 if an.is_null() {
                     continue;
                 }
-                let get = |k: &std::ffi::CStr| utf16(|b, n| (a.FPDFAnnot_GetStringValue)(an, k.as_ptr(), b as _, n));
+                let get = |k: &std::ffi::CStr| {
+                    utf16(|b, n| (a.FPDFAnnot_GetStringValue)(an, k.as_ptr(), b as _, n))
+                };
                 let mut r = RectF::default();
                 (a.FPDFAnnot_GetRect)(an, &mut r);
                 let subtype = (a.FPDFAnnot_GetSubtype)(an);
@@ -519,11 +637,26 @@ impl Ctx {
                     kind: (a.FPDFAnnot_GetFormFieldType)(form, an),
                     value: utf16(|b, n| (a.FPDFAnnot_GetFormFieldValue)(form, an, b, n)),
                     flags: (a.FPDFAnnot_GetFormFieldFlags)(form, an),
-                    options: (0..(a.FPDFAnnot_GetOptionCount)(form, an).clamp(0, 2000)).map(|k| utf16(|b, n| (a.FPDFAnnot_GetOptionLabel)(form, an, k, b, n))).collect(),
+                    options: (0..(a.FPDFAnnot_GetOptionCount)(form, an).clamp(0, 2000))
+                        .map(|k| utf16(|b, n| (a.FPDFAnnot_GetOptionLabel)(form, an, k, b, n)))
+                        .collect(),
                     checked: (a.FPDFAnnot_IsChecked)(form, an) != 0,
                     export: utf16(|b, n| (a.FPDFAnnot_GetFormFieldExportValue)(form, an, b, n)),
                 });
-                out.push((i, AnnotInfo { index: i as u32, name: get(c"NM"), subtype, contents: get(c"Contents"), author: get(c"T"), data: get(c"OfflinePDF"), rect: [r.left, r.bottom, r.right, r.top], flags: (a.FPDFAnnot_GetFlags)(an), field }));
+                out.push((
+                    i,
+                    AnnotInfo {
+                        index: i as u32,
+                        name: get(c"NM"),
+                        subtype,
+                        contents: get(c"Contents"),
+                        author: get(c"T"),
+                        data: get(c"OfflinePDF"),
+                        rect: [r.left, r.bottom, r.right, r.top],
+                        flags: (a.FPDFAnnot_GetFlags)(an),
+                        field,
+                    },
+                ));
                 (a.FPDFPage_CloseAnnot)(an);
             }
         }
@@ -565,14 +698,18 @@ impl Ctx {
                         high = u;
                         continue;
                     }
-                    0xDC00..=0xDFFF if high != 0 => char::from_u32(0x10000 + ((high - 0xD800) << 10) + (u - 0xDC00)),
+                    0xDC00..=0xDFFF if high != 0 => {
+                        char::from_u32(0x10000 + ((high - 0xD800) << 10) + (u - 0xDC00))
+                    }
                     // PDFium reports a line-end hyphen as U+0002 or U+FFFE
                     2 | 0xFFFE => Some('-'),
                     13 => None,
                     _ => char::from_u32(u),
                 };
                 high = 0;
-                let Some(ch) = ch.filter(|c| *c == '\n' || *c == '\t' || !c.is_control()) else { continue };
+                let Some(ch) = ch.filter(|c| *c == '\n' || *c == '\t' || !c.is_control()) else {
+                    continue;
+                };
                 let mut r = RectF::default();
                 (a.FPDFText_GetLooseCharBox)(tp, i, &mut r);
                 t.chars.push(ch);
@@ -590,7 +727,13 @@ impl Ctx {
         let mut budget = 20_000;
         Ok(self.outline_level(doc, std::ptr::null_mut(), 0, &mut budget))
     }
-    fn outline_level(&self, doc: Ptr, parent: Ptr, depth: u8, budget: &mut u32) -> Vec<OutlineItem> {
+    fn outline_level(
+        &self,
+        doc: Ptr,
+        parent: Ptr,
+        depth: u8,
+        budget: &mut u32,
+    ) -> Vec<OutlineItem> {
         let a = &self.api;
         let mut out = vec![];
         if depth > 24 {
@@ -601,8 +744,17 @@ impl Ctx {
             while !b.is_null() && *budget > 0 {
                 *budget -= 1;
                 let title = utf16(|p, n| (a.FPDFBookmark_GetTitle)(b, p as _, n));
-                let (page, uri) = self.target(doc, (a.FPDFBookmark_GetDest)(doc, b), (a.FPDFBookmark_GetAction)(b));
-                out.push(OutlineItem { title, page, uri, children: self.outline_level(doc, b, depth + 1, budget) });
+                let (page, uri) = self.target(
+                    doc,
+                    (a.FPDFBookmark_GetDest)(doc, b),
+                    (a.FPDFBookmark_GetAction)(b),
+                );
+                out.push(OutlineItem {
+                    title,
+                    page,
+                    uri,
+                    children: self.outline_level(doc, b, depth + 1, budget),
+                });
                 b = (a.FPDFBookmark_GetNextSibling)(doc, b);
             }
         }
@@ -614,10 +766,18 @@ impl Ctx {
             match (a.FPDFAction_GetType)(action) {
                 1 => dest = (a.FPDFAction_GetDest)(doc, action),
                 3 => {
-                    let mut buf = vec![0u8; ((a.FPDFAction_GetURIPath)(doc, action, std::ptr::null_mut(), 0) as usize).min(65536)];
+                    let mut buf = vec![
+                            0u8;
+                            ((a.FPDFAction_GetURIPath)(doc, action, std::ptr::null_mut(), 0)
+                                as usize)
+                                .min(65536)
+                        ];
                     (a.FPDFAction_GetURIPath)(doc, action, buf.as_mut_ptr() as _, buf.len() as _);
                     let end = buf.iter().position(|b| *b == 0).unwrap_or(buf.len());
-                    return (None, Some(String::from_utf8_lossy(&buf[..end]).into_owned()));
+                    return (
+                        None,
+                        Some(String::from_utf8_lossy(&buf[..end]).into_owned()),
+                    );
                 }
                 _ => {}
             }
@@ -625,7 +785,10 @@ impl Ctx {
         if dest.is_null() {
             return (None, None);
         }
-        (u32::try_from((a.FPDFDest_GetDestPageIndex)(doc, dest)).ok(), None)
+        (
+            u32::try_from((a.FPDFDest_GetDestPageIndex)(doc, dest)).ok(),
+            None,
+        )
     }
 
     fn links(&mut self, id: DocId, index: u32) -> Result<Vec<Link>> {
@@ -636,9 +799,17 @@ impl Ctx {
             while (a.FPDFLink_Enumerate)(page, &mut pos, &mut link) != 0 && out.len() < 5000 {
                 let mut r = RectF::default();
                 (a.FPDFLink_GetAnnotRect)(link, &mut r);
-                let (page, uri) = c.target(doc, (a.FPDFLink_GetDest)(doc, link), (a.FPDFLink_GetAction)(link));
+                let (page, uri) = c.target(
+                    doc,
+                    (a.FPDFLink_GetDest)(doc, link),
+                    (a.FPDFLink_GetAction)(link),
+                );
                 if page.is_some() || uri.is_some() {
-                    out.push(Link { rect: [r.left, r.bottom, r.right, r.top], page, uri });
+                    out.push(Link {
+                        rect: [r.left, r.bottom, r.right, r.top],
+                        page,
+                        uri,
+                    });
                 }
             }
             Ok(out)
@@ -652,27 +823,55 @@ impl Ctx {
             let mut version = 0;
             (a.FPDF_GetFileVersion)(d.ptr, &mut version);
             let mut meta = HashMap::new();
-            for k in ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"] {
+            for k in [
+                "Title",
+                "Author",
+                "Subject",
+                "Keywords",
+                "Creator",
+                "Producer",
+                "CreationDate",
+                "ModDate",
+            ] {
                 let key = CString::new(k).unwrap();
                 let v = utf16(|b, n| (a.FPDF_GetMetaText)(d.ptr, key.as_ptr(), b as _, n));
                 if !v.is_empty() {
                     meta.insert(k.to_string(), v);
                 }
             }
-            Ok(DocInfo { pages: d.pages, version, encrypted: (a.FPDF_GetSecurityHandlerRevision)(d.ptr) >= 0, permissions: (a.FPDF_GetDocPermissions)(d.ptr), meta })
+            Ok(DocInfo {
+                pages: d.pages,
+                version,
+                encrypted: (a.FPDF_GetSecurityHandlerRevision)(d.ptr) >= 0,
+                permissions: (a.FPDF_GetDocPermissions)(d.ptr),
+                meta,
+            })
         }
     }
 
     /// Writes PDFium's own (repaired) copy of the document.
     fn normalized(&mut self, id: DocId, remove_security: bool) -> Result<Vec<u8>> {
         unsafe extern "C" fn write(w: *mut FileWrite, data: *const c_void, n: u32) -> i32 {
-            (*w).out.extend_from_slice(std::slice::from_raw_parts(data as *const u8, n as usize));
+            (*w).out
+                .extend_from_slice(std::slice::from_raw_parts(data as *const u8, n as usize));
             1
         }
-        let mut w = FileWrite { version: 1, write_block: write, out: vec![] };
-        let ok = unsafe { (self.api.FPDF_SaveAsCopy)(self.doc(id)?.ptr, &mut w, if remove_security { 3 } else { 2 }) };
+        let mut w = FileWrite {
+            version: 1,
+            write_block: write,
+            out: vec![],
+        };
+        let ok = unsafe {
+            (self.api.FPDF_SaveAsCopy)(
+                self.doc(id)?.ptr,
+                &mut w,
+                if remove_security { 3 } else { 2 },
+            )
+        };
         if ok == 0 {
-            return Err(PdfError::Engine("the document could not be rewritten".into()));
+            return Err(PdfError::Engine(
+                "the document could not be rewritten".into(),
+            ));
         }
         Ok(w.out)
     }
@@ -685,7 +884,8 @@ fn free_source(s: *mut Source) {
 }
 
 fn c_password(p: Option<&str>) -> Result<Option<CString>> {
-    p.map(|p| CString::new(p).map_err(|_| PdfError::PasswordRequired)).transpose()
+    p.map(|p| CString::new(p).map_err(|_| PdfError::PasswordRequired))
+        .transpose()
 }
 
 /// Calls a PDFium "buffer, byte length" getter twice and decodes UTF-16LE.
@@ -705,13 +905,30 @@ fn placement(g: PageGeom, crop: [f32; 4], extra: u8, w: u32, h: u32) -> (i32, i3
     let b = g.bbox;
     let (pw, ph) = (b[2] - b[0], b[3] - b[1]);
     // margins cut from left, top, right, bottom in unrotated view
-    let m = [crop[0] - b[0], b[3] - crop[3], b[2] - crop[2], crop[1] - b[1]];
+    let m = [
+        crop[0] - b[0],
+        b[3] - crop[3],
+        b[2] - crop[2],
+        crop[1] - b[1],
+    ];
     let r = ((g.rot + extra) & 3) as usize;
     let (left, top) = (m[(4 - r) % 4], m[(5 - r) % 4]);
-    let (vw, vh, cw, ch) = if r % 2 == 0 { (pw, ph, crop[2] - crop[0], crop[3] - crop[1]) } else { (ph, pw, crop[3] - crop[1], crop[2] - crop[0]) };
+    let (vw, vh, cw, ch) = if r.is_multiple_of(2) {
+        (pw, ph, crop[2] - crop[0], crop[3] - crop[1])
+    } else {
+        (ph, pw, crop[3] - crop[1], crop[2] - crop[0])
+    };
     // clamp so a tiny crop cannot request an enormous virtual page
-    let (kx, ky) = ((w as f32 / cw.max(1.0)).min(200.0), (h as f32 / ch.max(1.0)).min(200.0));
-    ((-left * kx).round() as i32, (-top * ky).round() as i32, (vw * kx).round() as i32, (vh * ky).round() as i32)
+    let (kx, ky) = (
+        (w as f32 / cw.max(1.0)).min(200.0),
+        (h as f32 / ch.max(1.0)).min(200.0),
+    );
+    (
+        (-left * kx).round() as i32,
+        (-top * ky).round() as i32,
+        (vw * kx).round() as i32,
+        (vh * ky).round() as i32,
+    )
 }
 
 /// Cheap handle to the engine thread.
@@ -736,35 +953,61 @@ impl Engine {
                 };
                 unsafe { (api.FPDF_InitLibrary)() };
                 let _ = tx.send(Ok(()));
-                let mut ctx = Ctx { api, docs: HashMap::new(), open: vec![], queue: q.clone(), current: u8::MAX, depth: 0 };
+                let mut ctx = Ctx {
+                    api,
+                    docs: HashMap::new(),
+                    open: vec![],
+                    queue: q.clone(),
+                    current: u8::MAX,
+                    depth: 0,
+                };
                 loop {
                     let job = q.pop_wait();
                     ctx.exec(job);
                 }
             })
             .map_err(|e| PdfError::Engine(e.to_string()))?;
-        rx.recv().map_err(|_| PdfError::Engine("engine thread stopped".into()))??;
-        Ok(Engine { queue, next: Arc::new(AtomicU64::new(1)) })
+        rx.recv()
+            .map_err(|_| PdfError::Engine("engine thread stopped".into()))??;
+        Ok(Engine {
+            queue,
+            next: Arc::new(AtomicU64::new(1)),
+        })
     }
 
-    fn submit<R: Send + 'static>(&self, prio: u8, f: impl FnOnce(&mut Ctx) -> R + Send + 'static) -> mpsc::Receiver<R> {
+    fn submit<R: Send + 'static>(
+        &self,
+        prio: u8,
+        f: impl FnOnce(&mut Ctx) -> R + Send + 'static,
+    ) -> mpsc::Receiver<R> {
         let (tx, rx) = mpsc::sync_channel(1);
-        self.queue.push(prio, Box::new(move |c| drop(tx.send(f(c)))));
+        self.queue
+            .push(prio, Box::new(move |c| drop(tx.send(f(c)))));
         rx
     }
-    fn call<R: Send + 'static>(&self, prio: u8, f: impl FnOnce(&mut Ctx) -> Result<R> + Send + 'static) -> Result<R> {
-        self.submit(prio, f).recv().unwrap_or_else(|_| Err(PdfError::Engine("engine thread stopped".into())))
+    fn call<R: Send + 'static>(
+        &self,
+        prio: u8,
+        f: impl FnOnce(&mut Ctx) -> Result<R> + Send + 'static,
+    ) -> Result<R> {
+        self.submit(prio, f)
+            .recv()
+            .unwrap_or_else(|_| Err(PdfError::Engine("engine thread stopped".into())))
     }
 
     pub fn open_file(&self, path: &Path, password: Option<&str>) -> Result<(DocId, u32)> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (path, pw) = (path.to_owned(), password.map(str::to_owned));
-        self.call(prio::PREVIEW, move |c| c.open_file(id, &path, pw.as_deref())).map(|n| (id, n))
+        self.call(prio::PREVIEW, move |c| {
+            c.open_file(id, &path, pw.as_deref())
+        })
+        .map(|n| (id, n))
     }
     pub fn open_bytes(&self, data: Vec<u8>, password: Option<&str>) -> Result<(DocId, u32)> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let pw = password.map(str::to_owned);
-        self.call(prio::PREVIEW, move |c| c.open_mem(id, data, pw.as_deref())).map(|n| (id, n))
+        self.call(prio::PREVIEW, move |c| c.open_mem(id, data, pw.as_deref()))
+            .map(|n| (id, n))
     }
     /// Returns immediately; the file handle is released once queued work is done.
     pub fn close(&self, id: DocId) {
@@ -784,12 +1027,22 @@ impl Engine {
                 .map(|i| {
                     let mut s = SizeF::default();
                     unsafe { (c.api.FPDF_GetPageSizeByIndexF)(d.ptr, i as i32, &mut s) };
-                    if s.width > 0.0 && s.height > 0.0 { [s.width, s.height] } else { [612.0, 792.0] }
+                    if s.width > 0.0 && s.height > 0.0 {
+                        [s.width, s.height]
+                    } else {
+                        [612.0, 792.0]
+                    }
                 })
                 .collect())
         })
     }
-    pub fn render(&self, id: DocId, spec: RenderSpec, prio: u8, cancel: Arc<AtomicBool>) -> Result<Bitmap> {
+    pub fn render(
+        &self,
+        id: DocId,
+        spec: RenderSpec,
+        prio: u8,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<Bitmap> {
         self.call(prio, move |c| c.render(id, &spec, &cancel))
     }
     pub fn text(&self, id: DocId, page: u32, prio: u8) -> Result<PageText> {
@@ -804,13 +1057,17 @@ impl Engine {
     pub fn annots(&self, id: DocId, page: u32) -> Result<Vec<AnnotInfo>> {
         self.call(prio::NEARBY, move |c| {
             let form = c.form(id);
-            c.with_page(id, page, |c, p| Ok(c.raw_annots(p, form).into_iter().map(|a| a.1).collect()))
+            c.with_page(id, page, |c, p| {
+                Ok(c.raw_annots(p, form).into_iter().map(|a| a.1).collect())
+            })
         })
     }
     pub fn info(&self, id: DocId) -> Result<DocInfo> {
         self.call(prio::INTERACTIVE, move |c| c.info(id))
     }
     pub fn normalized(&self, id: DocId, remove_security: bool) -> Result<Vec<u8>> {
-        self.call(prio::INTERACTIVE, move |c| c.normalized(id, remove_security))
+        self.call(prio::INTERACTIVE, move |c| {
+            c.normalized(id, remove_security)
+        })
     }
 }

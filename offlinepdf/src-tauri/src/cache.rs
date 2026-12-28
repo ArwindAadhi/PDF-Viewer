@@ -33,7 +33,10 @@ pub struct CacheStats {
 }
 impl MemCache {
     pub fn new(limit: u64) -> Self {
-        MemCache { inner: Mutex::default(), limit: AtomicU64::new(limit) }
+        MemCache {
+            inner: Mutex::default(),
+            limit: AtomicU64::new(limit),
+        }
     }
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
@@ -46,7 +49,11 @@ impl MemCache {
             e.used = t;
             e.data.clone()
         });
-        if hit.is_some() { g.hits += 1 } else { g.misses += 1 }
+        if hit.is_some() {
+            g.hits += 1
+        } else {
+            g.misses += 1
+        }
         hit
     }
     pub fn put(&self, key: String, data: Arc<Vec<u8>>) {
@@ -65,7 +72,9 @@ impl MemCache {
     }
     fn trim(g: &mut Inner, limit: usize) {
         while g.bytes > limit {
-            let Some(k) = g.map.iter().min_by_key(|e| e.1.used).map(|e| e.0.clone()) else { break };
+            let Some(k) = g.map.iter().min_by_key(|e| e.1.used).map(|e| e.0.clone()) else {
+                break;
+            };
             g.bytes -= g.map.remove(&k).map_or(0, |e| e.data.len());
             g.evicted += 1;
         }
@@ -76,13 +85,25 @@ impl MemCache {
     }
     pub fn drop_prefix(&self, prefix: &str) {
         let mut g = self.lock();
-        let gone: usize = g.map.iter().filter(|e| e.0.starts_with(prefix)).map(|e| e.1.data.len()).sum();
+        let gone: usize = g
+            .map
+            .iter()
+            .filter(|e| e.0.starts_with(prefix))
+            .map(|e| e.1.data.len())
+            .sum();
         g.map.retain(|k, _| !k.starts_with(prefix));
         g.bytes -= gone;
     }
     pub fn stats(&self) -> CacheStats {
         let g = self.lock();
-        CacheStats { bytes: g.bytes, limit: self.limit.load(Ordering::Relaxed), entries: g.map.len(), hits: g.hits, misses: g.misses, evicted: g.evicted }
+        CacheStats {
+            bytes: g.bytes,
+            limit: self.limit.load(Ordering::Relaxed),
+            entries: g.map.len(),
+            hits: g.hits,
+            misses: g.misses,
+            evicted: g.evicted,
+        }
     }
 }
 
@@ -96,21 +117,40 @@ impl DiskCache {
         DiskCache { dir }
     }
     pub fn path(&self, key: &str) -> PathBuf {
-        self.dir.join(format!("{}.jpg", &blake3::hash(key.as_bytes()).to_hex()[..32]))
+        self.dir.join(format!(
+            "{}.jpg",
+            &blake3::hash(key.as_bytes()).to_hex()[..32]
+        ))
     }
     pub fn get(&self, key: &str) -> Option<Vec<u8>> {
         std::fs::read(self.path(key)).ok()
     }
     pub fn put(&self, key: &str, data: &[u8]) {
         let p = self.path(key);
-        let tmp = p.with_extension(format!("{:?}.tmp", std::thread::current().id()).replace(['(', ')'], ""));
+        let tmp = p.with_extension(
+            format!("{:?}.tmp", std::thread::current().id()).replace(['(', ')'], ""),
+        );
         if std::fs::write(&tmp, data).is_ok() && std::fs::rename(&tmp, &p).is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
     }
     fn files(&self) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
         let ours = |p: &Path| p.extension().is_some_and(|e| e == "jpg" || e == "tmp");
-        std::fs::read_dir(&self.dir).into_iter().flatten().flatten().filter(|f| ours(&f.path())).filter_map(|f| f.metadata().ok().map(|m| (f.path(), m.len(), m.modified().unwrap_or(std::time::UNIX_EPOCH)))).collect()
+        std::fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|f| ours(&f.path()))
+            .filter_map(|f| {
+                f.metadata().ok().map(|m| {
+                    (
+                        f.path(),
+                        m.len(),
+                        m.modified().unwrap_or(std::time::UNIX_EPOCH),
+                    )
+                })
+            })
+            .collect()
     }
     pub fn size(&self) -> u64 {
         self.files().iter().map(|f| f.1).sum()

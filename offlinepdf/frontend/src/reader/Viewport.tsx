@@ -22,6 +22,8 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
   const anchor = useRef<Anchor | null>(null);
   const pinned = useRef(false);
   const lastJump = useRef(0);
+  /** After a jump or zoom the current page stays current until the reader scrolls, even if it is too short to fill the view. */
+  const held = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const el = box.current!;
@@ -37,13 +39,14 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
   const offset = l && single ? l.rows[rowIndex].top - PADTOP(l, rowIndex, size[1]) : 0;
 
   /** Remembers which spot of which page sits at (ax, ay) in the viewport. */
-  const capture = useCallback((ax: number, ay: number) => {
+  const capture = useCallback((ax: number, ay: number, exact = false) => {
     const el = box.current, m = cur.current;
     if (!el || !m) return;
     const off = single ? m.rows[m.rowOf[tabOf(id)?.view.page ?? 0] ?? 0].top - PADTOP(m, m.rowOf[tabOf(id)?.view.page ?? 0] ?? 0, el.clientHeight) : 0;
     const y = el.scrollTop + ay + off, x = el.scrollLeft + ax;
     const row = m.rows[single ? m.rowOf[tabOf(id)?.view.page ?? 0] ?? 0 : rowAt(m, y)];
-    const slot = row.slots.find((s) => x < s.x + s.w) ?? row.slots[row.slots.length - 1];
+    // Between two facing pages the current page wins, so leaving two-page view does not turn the page.
+    const slot = (exact ? undefined : row.slots.find((s) => s.index === tabOf(id)?.view.page)) ?? row.slots.find((s) => x < s.x + s.w) ?? row.slots[row.slots.length - 1];
     anchor.current = { page: slot.index, fx: (x - slot.x) / slot.w, fy: (y - row.top - slot.y) / slot.h, ax, ay };
   }, [id, single]);
 
@@ -67,6 +70,7 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
       el.scrollLeft = slot.x + a.fx * slot.w - a.ax;
     }
     pinned.current = false;
+    held.current = el.scrollTop;
     setScroll([el.scrollLeft, el.scrollTop]);
     capture(size[0] / 2, Math.min(80, size[1] / 4));
   }, [l]);
@@ -91,6 +95,8 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
     setScroll([el.scrollLeft, el.scrollTop]);
     if (pinned.current) return;
     capture(size[0] / 2, Math.min(80, size[1] / 4));
+    if (held.current !== null && Math.abs(held.current - el.scrollTop) < 2) return;
+    held.current = null;
     if (!single) {
       const r = rowAt(m, el.scrollTop + el.clientHeight * 0.4);
       const page = m.rows[r].slots[0].index;
@@ -111,10 +117,11 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
     const base = single ? row.top - PADTOP(l, l.rowOf[j.page] ?? 0, size[1]) : 0;
     if (j.y === undefined) {
       el.scrollTop = single ? 0 : row.top - GAP / 2;
+      held.current = el.scrollTop;
     } else {
       // Bring one character into view without moving if it is already comfortable.
       const p = state.pages[j.page];
-      if (single) setView(id, { page: j.page });
+      setView(id, { page: j.page });
       void Promise.all([metas.get(id, p.uid, p.key), texts.get(id, p.uid, p.key)]).then(([m, t]) => {
         const c = (-j.y! - 1) * 4;
         if (!(c + 3 < t.boxes.length)) return;
@@ -122,6 +129,7 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
         const k = slot.w / p.w;
         const y = row.top - base + slot.y + vy * k, x = slot.x + vx * k;
         if (y < el.scrollTop + 60 || y > el.scrollTop + el.clientHeight - 80) el.scrollTop = y - el.clientHeight * 0.35;
+        held.current = el.scrollTop;
         if (x < el.scrollLeft + 20 || x > el.scrollLeft + el.clientWidth - 80) el.scrollLeft = x - el.clientWidth * 0.3;
       });
     }
@@ -130,7 +138,7 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
   const zoomBy = useCallback((f: number, at?: [number, number]) => {
     const m = cur.current, el = box.current;
     if (!m || !el) return;
-    capture(at?.[0] ?? el.clientWidth / 2, at?.[1] ?? el.clientHeight / 2);
+    capture(at?.[0] ?? el.clientWidth / 2, at?.[1] ?? el.clientHeight / 2, at !== undefined);
     pinned.current = true;
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (m.scale / PT) * f));
     setView(id, { zoom, fit: "none" });

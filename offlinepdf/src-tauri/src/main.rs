@@ -12,20 +12,38 @@ use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Existing files named on a command line.
 fn file_args(args: impl Iterator<Item = String>, cwd: &Path) -> Vec<String> {
-    args.skip(1).filter(|a| !a.starts_with('-')).map(|a| cwd.join(a)).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned()).collect()
+    args.skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .map(|a| cwd.join(a))
+        .filter(|p| p.is_file())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
 }
 
 fn pdfium(handle: &tauri::AppHandle) -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("pdfium.dll")));
-    let packed = handle.path().resource_dir().ok().map(|d| d.join("pdfium.dll"));
-    let source = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("native/pdfium.dll"));
-    [packed, beside, source].into_iter().flatten().find(|p| p.is_file()).unwrap_or_else(|| "pdfium.dll".into())
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|d| d.join("pdfium.dll")));
+    let packed = handle
+        .path()
+        .resource_dir()
+        .ok()
+        .map(|d| d.join("pdfium.dll"));
+    let source = cfg!(debug_assertions)
+        .then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("native/pdfium.dll"));
+    [packed, beside, source]
+        .into_iter()
+        .flatten()
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| "pdfium.dll".into())
 }
 
 fn main() {
     let started = std::time::Instant::now();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    let isolated = std::env::var_os("OFFLINEPDF_DATA").is_some();
+    let mut builder = tauri::Builder::default();
+    if !isolated {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             let files = file_args(args.into_iter(), Path::new(&cwd));
             lock(&app.state::<App>().pending).extend(files);
             let _ = app.emit("open-files", ());
@@ -33,7 +51,9 @@ fn main() {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .register_asynchronous_uri_scheme_protocol("doc", |ctx, req, out| {
             let app = ctx.app_handle().clone();
@@ -88,8 +108,9 @@ fn main() {
                 .min_inner_size(640.0, 480.0)
                 .background_color(bg)
                 .data_directory(data.join("webview"))
-                // The first switch list is Tauri's default; the rest stops the runtime's own background traffic.
-                .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --no-pings")
+                // --disable-features is Tauri's default list. Graphite compiles its GPU programs on first use, which
+                // delayed the first page by about 145 ms. The rest stops the runtime's own background traffic.
+                .additional_browser_args("--disable-skia-graphite --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --no-pings")
                 .on_navigation(|u| u.host_str() == Some("tauri.localhost") || u.scheme() == "tauri")
                 .build()?;
             Ok(())

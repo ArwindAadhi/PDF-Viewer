@@ -32,12 +32,18 @@ pub fn handle(app: &App, path: &str, query: &str) -> Reply {
     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
     let r = match parts[..] {
         ["page", doc, uid] => page(app, doc, uid, &q),
-        ["thumb", id] => crate::library::thumb(app, id).map(|b| reply(StatusCode::OK, "image/jpeg", true, "disk", b)),
-        ["image", key] => crate::edit::image_file(app, key).map(|b| reply(StatusCode::OK, "image/png", true, "disk", b)),
+        ["thumb", id] => crate::library::thumb(app, id)
+            .map(|b| reply(StatusCode::OK, "image/jpeg", true, "disk", b)),
+        ["image", key] => crate::edit::image_file(app, key)
+            .map(|b| reply(StatusCode::OK, "image/png", true, "disk", b)),
         _ => Err("Unknown address.".into()),
     };
     r.unwrap_or_else(|e| {
-        let s = if e.code == "cancelled" || e.code == "closed" { StatusCode::GONE } else { StatusCode::INTERNAL_SERVER_ERROR };
+        let s = if e.code == "cancelled" || e.code == "closed" {
+            StatusCode::GONE
+        } else {
+            StatusCode::INTERNAL_SERVER_ERROR
+        };
         reply(s, "text/plain", false, "error", e.message.into_bytes())
     })
 }
@@ -45,9 +51,19 @@ pub fn handle(app: &App, path: &str, query: &str) -> Reply {
 pub fn jpeg(b: &Bitmap, max: u32, quality: u8) -> Option<Vec<u8>> {
     let img = image::RgbImage::from_raw(b.width, b.height, b.to_rgb())?;
     let k = (max as f32 / b.width.max(b.height) as f32).min(1.0);
-    let img = if k < 1.0 { image::imageops::thumbnail(&img, ((b.width as f32 * k) as u32).max(1), ((b.height as f32 * k) as u32).max(1)) } else { img };
+    let img = if k < 1.0 {
+        image::imageops::thumbnail(
+            &img,
+            ((b.width as f32 * k) as u32).max(1),
+            ((b.height as f32 * k) as u32).max(1),
+        )
+    } else {
+        img
+    };
     let mut out = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(&img).ok()?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+        .encode_image(&img)
+        .ok()?;
     Some(out)
 }
 
@@ -56,23 +72,57 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
     let doc = app.doc(doc.parse().map_err(|_| bad())?)?;
     let uid = uid.parse().map_err(|_| bad())?;
     let num = |k: &str| q.get(k).and_then(|v| v.parse::<u32>().ok());
-    let (w, h) = (num("w").ok_or_else(bad)?.clamp(1, 16_000), num("h").ok_or_else(bad)?.clamp(1, 16_000));
-    let crop = q.get("c").map(|c| c.split([',', ' ']).filter_map(|v| v.parse::<f32>().ok()).collect::<Vec<_>>()).and_then(|v| <[f32; 4]>::try_from(v).ok());
+    let (w, h) = (
+        num("w").ok_or_else(bad)?.clamp(1, 16_000),
+        num("h").ok_or_else(bad)?.clamp(1, 16_000),
+    );
+    let crop = q
+        .get("c")
+        .map(|c| {
+            c.split([',', ' '])
+                .filter_map(|v| v.parse::<f32>().ok())
+                .collect::<Vec<_>>()
+        })
+        .and_then(|v| <[f32; 4]>::try_from(v).ok());
     let budget = num("b").map(|b| Duration::from_millis(b as u64));
     let state = lock(&doc.session).state().clone();
-    let p = state.pages.iter().find(|p| p.uid == uid).ok_or_else(bad)?.clone();
+    let p = state
+        .pages
+        .iter()
+        .find(|p| p.uid == uid)
+        .ok_or_else(bad)?
+        .clone();
     let Some(src) = p.src else {
-        let white = Bitmap { width: 1, height: 1, stride: 4, data: vec![255; 4], complete: true };
-        return Ok(reply(StatusCode::OK, "image/bmp", true, "blank", white.to_bmp()));
+        let white = Bitmap {
+            width: 1,
+            height: 1,
+            stride: 4,
+            data: vec![255; 4],
+            complete: true,
+        };
+        return Ok(reply(
+            StatusCode::OK,
+            "image/bmp",
+            true,
+            "blank",
+            white.to_bmp(),
+        ));
     };
     let source = doc.source(src)?;
     let hide = OpenDoc::hidden(&state, uid);
     let content = format!("{}/{:?}", OpenDoc::page_key(&state, &p), hide);
     let key = format!("{}/{}/{content}/{w}x{h}/{:?}", doc.id, source.stamp, crop);
     if let Some(hit) = app.mem.get(&key) {
-        return Ok(reply(StatusCode::OK, "image/bmp", true, "memory", hit.to_vec()));
+        return Ok(reply(
+            StatusCode::OK,
+            "image/bmp",
+            true,
+            "memory",
+            hit.to_vec(),
+        ));
     }
-    let disk = (hide.is_empty() && crop.is_none() && !doc.encrypted).then(|| format!("{}|{}|{content}", source.path.display(), source.stamp));
+    let disk = (hide.is_empty() && crop.is_none() && !doc.encrypted)
+        .then(|| format!("{}|{}|{content}", source.path.display(), source.stamp));
     if budget.is_some() {
         if let Some(j) = disk.as_ref().and_then(|k| app.previews.get(k)) {
             return Ok(reply(StatusCode::OK, "image/jpeg", false, "disk", j));
@@ -82,14 +132,31 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
     let id = q.get("id").map(|s| s.to_string());
     if let Some(id) = &id {
         // The interface may already have cancelled this request.
-        if lock(&app.cancels).insert(id.clone(), cancel.clone()).is_some_and(|c| c.load(Ordering::Relaxed)) {
+        if lock(&app.cancels)
+            .insert(id.clone(), cancel.clone())
+            .is_some_and(|c| c.load(Ordering::Relaxed))
+        {
             lock(&app.cancels).remove(id);
             return Err(PdfError::Cancelled.into());
         }
     }
-    let spec = RenderSpec { page: p.index, width: w, height: h, rotate: p.rot, crop: crop.or(p.crop), budget, hide_annots: hide, draw_annots: true };
+    let spec = RenderSpec {
+        page: p.index,
+        width: w,
+        height: h,
+        rotate: p.rot,
+        crop: crop.or(p.crop),
+        budget,
+        hide_annots: hide,
+        draw_annots: true,
+    };
     let started = Instant::now();
-    let r = app.engine()?.render(source.engine, spec, num("p").unwrap_or(1).min(6) as u8, cancel);
+    let r = app.engine()?.render(
+        source.engine,
+        spec,
+        num("p").unwrap_or(1).min(6) as u8,
+        cancel,
+    );
     if let Some(id) = &id {
         lock(&app.cancels).remove(id);
     }
@@ -108,5 +175,11 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
     if b.complete {
         app.mem.put(key, Arc::new(bmp.clone()));
     }
-    Ok(reply(StatusCode::OK, "image/bmp", b.complete, "render", bmp))
+    Ok(reply(
+        StatusCode::OK,
+        "image/bmp",
+        b.complete,
+        "render",
+        bmp,
+    ))
 }

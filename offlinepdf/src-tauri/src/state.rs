@@ -20,7 +20,10 @@ pub struct AppError {
 }
 impl From<String> for AppError {
     fn from(message: String) -> Self {
-        AppError { code: "error", message }
+        AppError {
+            code: "error",
+            message,
+        }
     }
 }
 impl From<&str> for AppError {
@@ -31,7 +34,15 @@ impl From<&str> for AppError {
 impl From<pdf_engine::PdfError> for AppError {
     fn from(e: pdf_engine::PdfError) -> Self {
         use pdf_engine::PdfError::*;
-        AppError { code: match e { PasswordRequired => "password", Cancelled => "cancelled", Closed => "closed", _ => "error" }, message: e.to_string() }
+        AppError {
+            code: match e {
+                PasswordRequired => "password",
+                Cancelled => "cancelled",
+                Closed => "closed",
+                _ => "error",
+            },
+            message: e.to_string(),
+        }
     }
 }
 
@@ -104,35 +115,87 @@ pub struct Recovery {
 impl OpenDoc {
     pub fn new(id: u32, db: i64, path: PathBuf, encrypted: bool, main: Arc<Source>) -> Self {
         let n = main.count;
-        OpenDoc { id, db, path, encrypted, sources: Mutex::new(vec![main]), session: Mutex::new(Session::new(n)), rev: AtomicU32::new(1), text: Mutex::default() }
+        OpenDoc {
+            id,
+            db,
+            path,
+            encrypted,
+            sources: Mutex::new(vec![main]),
+            session: Mutex::new(Session::new(n)),
+            rev: AtomicU32::new(1),
+            text: Mutex::default(),
+        }
     }
     pub fn source(&self, i: u32) -> Res<Arc<Source>> {
-        lock(&self.sources).get(i as usize).cloned().ok_or_else(|| "A source file is no longer open.".into())
+        lock(&self.sources)
+            .get(i as usize)
+            .cloned()
+            .ok_or_else(|| "A source file is no longer open.".into())
     }
     pub fn page(&self, uid: Uid) -> Res<PageRef> {
-        lock(&self.session).state().pages.iter().find(|p| p.uid == uid).cloned().ok_or_else(|| "That page is no longer in the document.".into())
+        lock(&self.session)
+            .state()
+            .pages
+            .iter()
+            .find(|p| p.uid == uid)
+            .cloned()
+            .ok_or_else(|| "That page is no longer in the document.".into())
     }
     /// Annotations of the source page that must not be drawn: removed, or replaced by an edited copy.
     pub fn hidden(state: &EditState, uid: Uid) -> Vec<String> {
-        let mut v: Vec<String> = state.removed.iter().filter(|r| r.0 == uid).map(|r| r.1.clone()).collect();
-        v.extend(state.annots.iter().filter(|a| a.page == uid).map(|a| a.id.clone()));
+        let mut v: Vec<String> = state
+            .removed
+            .iter()
+            .filter(|r| r.0 == uid)
+            .map(|r| r.1.clone())
+            .collect();
+        v.extend(
+            state
+                .annots
+                .iter()
+                .filter(|a| a.page == uid)
+                .map(|a| a.id.clone()),
+        );
         v
     }
     pub fn page_key(state: &EditState, p: &PageRef) -> String {
-        let crop = p.crop.map(|c| format!("{:.1}_{:.1}_{:.1}_{:.1}", c[0], c[1], c[2], c[3])).unwrap_or_default();
-        let gone: Vec<_> = state.removed.iter().filter(|r| r.0 == p.uid).map(|r| r.1.as_str()).collect();
-        let gone = if gone.is_empty() { String::new() } else { blake3::hash(gone.join("|").as_bytes()).to_hex()[..10].to_string() };
-        format!("{}.{}.{}.{crop}.{gone}", p.src.map_or("b".into(), |s| s.to_string()), p.index, p.rot)
+        let crop = p
+            .crop
+            .map(|c| format!("{:.1}_{:.1}_{:.1}_{:.1}", c[0], c[1], c[2], c[3]))
+            .unwrap_or_default();
+        let gone: Vec<_> = state
+            .removed
+            .iter()
+            .filter(|r| r.0 == p.uid)
+            .map(|r| r.1.as_str())
+            .collect();
+        let gone = if gone.is_empty() {
+            String::new()
+        } else {
+            blake3::hash(gone.join("|").as_bytes()).to_hex()[..10].to_string()
+        };
+        format!(
+            "{}.{}.{}.{crop}.{gone}",
+            p.src.map_or("b".into(), |s| s.to_string()),
+            p.index,
+            p.rot
+        )
     }
     pub fn geometry(&self, e: &Engine, p: &PageRef) -> Res<PageGeom> {
         let g = match p.src {
             None => {
                 let b = p.blank.unwrap_or([595.0, 842.0]);
-                PageGeom { bbox: [0.0, 0.0, b[0], b[1]], rot: 0 }
+                PageGeom {
+                    bbox: [0.0, 0.0, b[0], b[1]],
+                    rot: 0,
+                }
             }
             Some(s) => self.source_geometry(e, s, p.index)?,
         };
-        Ok(PageGeom { bbox: p.crop.unwrap_or(g.bbox), rot: (g.rot + p.rot) & 3 })
+        Ok(PageGeom {
+            bbox: p.crop.unwrap_or(g.bbox),
+            rot: (g.rot + p.rot) & 3,
+        })
     }
     pub fn source_geometry(&self, e: &Engine, src: u32, index: u32) -> Res<PageGeom> {
         let s = self.source(src)?;
@@ -152,17 +215,32 @@ impl OpenDoc {
             .map(|p| {
                 let [mut w, mut h] = match (p.crop, p.src) {
                     (Some(c), src) => {
-                        let own = src.and_then(|s| lock(&sources[s as usize].geoms).get(&p.index).copied()).map_or(0, |g| g.rot);
+                        let own = src
+                            .and_then(|s| lock(&sources[s as usize].geoms).get(&p.index).copied())
+                            .map_or(0, |g| g.rot);
                         let d = [c[2] - c[0], c[3] - c[1]];
-                        if own % 2 == 1 { [d[1], d[0]] } else { d }
+                        if own % 2 == 1 {
+                            [d[1], d[0]]
+                        } else {
+                            d
+                        }
                     }
                     (_, None) => p.blank.unwrap_or([595.0, 842.0]),
-                    (_, Some(s)) => sizes[s as usize].get(p.index as usize).copied().unwrap_or([595.0, 842.0]),
+                    (_, Some(s)) => sizes[s as usize]
+                        .get(p.index as usize)
+                        .copied()
+                        .unwrap_or([595.0, 842.0]),
                 };
                 if p.rot % 2 == 1 {
                     std::mem::swap(&mut w, &mut h);
                 }
-                PageView { uid: p.uid, w, h, key: Self::page_key(state, p), blank: p.src.is_none() }
+                PageView {
+                    uid: p.uid,
+                    w,
+                    h,
+                    key: Self::page_key(state, p),
+                    blank: p.src.is_none(),
+                }
             })
             .collect()
     }
@@ -228,30 +306,51 @@ impl App {
     pub fn engine(&self) -> Res<Engine> {
         let mut g = lock(&self.engine_ready.0);
         while !*g {
-            g = self.engine_ready.1.wait(g).unwrap_or_else(|e| e.into_inner());
+            g = self
+                .engine_ready
+                .1
+                .wait(g)
+                .unwrap_or_else(|e| e.into_inner());
         }
         drop(g);
         self.engine.get().unwrap().clone().map_err(Into::into)
     }
     pub fn start_engine(&self, dll: &Path) {
-        let _ = self.engine.set(Engine::start(dll).map_err(|e| e.to_string()));
+        let _ = self
+            .engine
+            .set(Engine::start(dll).map_err(|e| e.to_string()));
         *lock(&self.engine_ready.0) = true;
         self.engine_ready.1.notify_all();
     }
     pub fn doc(&self, id: u32) -> Res<Arc<OpenDoc>> {
-        lock(&self.docs).get(&id).cloned().ok_or(AppError { code: "closed", message: "That document is no longer open.".into() })
+        lock(&self.docs).get(&id).cloned().ok_or(AppError {
+            code: "closed",
+            message: "That document is no longer open.".into(),
+        })
     }
     /// Opens a PDF as a page source. Sizes beyond the first pages are estimated until `load_sizes`.
     pub fn open_source(&self, path: &Path, password: Option<&str>) -> Res<Arc<Source>> {
         let e = self.engine()?;
         let stamp = files::facts(path)?.stamp();
         let (engine, count) = e.open_file(path, password).map_err(|x| match x {
-            pdf_engine::PdfError::Io(_) => AppError::from(std::fs::File::open(path).err().map_or(x.to_string(), |io| files::describe(path, &io))),
+            pdf_engine::PdfError::Io(_) => AppError::from(
+                std::fs::File::open(path)
+                    .err()
+                    .map_or(x.to_string(), |io| files::describe(path, &io)),
+            ),
             x => x.into(),
         })?;
         let mut sizes = e.sizes(engine, 0, count.min(200), prio::PREVIEW)?;
         sizes.resize(count as usize, sizes[0]);
-        Ok(Arc::new(Source { path: path.into(), stamp, engine, password: password.map(String::from), count, sizes: Mutex::new(sizes), geoms: Mutex::default() }))
+        Ok(Arc::new(Source {
+            path: path.into(),
+            stamp,
+            engine,
+            password: password.map(String::from),
+            count,
+            sizes: Mutex::new(sizes),
+            geoms: Mutex::default(),
+        }))
     }
     pub fn load_sizes(&self, s: &Source) -> Res<()> {
         let e = self.engine()?;

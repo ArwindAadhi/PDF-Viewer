@@ -128,23 +128,63 @@ pub struct EditState {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Op {
-    Rotate { pages: Vec<Uid>, by: i32 },
-    Delete { pages: Vec<Uid> },
+    Rotate {
+        pages: Vec<Uid>,
+        by: i32,
+    },
+    Delete {
+        pages: Vec<Uid>,
+    },
     /// Places the pages, in document order, before the page now at `to`.
-    Move { pages: Vec<Uid>, to: usize },
-    Duplicate { pages: Vec<Uid> },
-    InsertBlank { at: usize, size: [f32; 2] },
-    InsertFrom { at: usize, src: u32, indices: Vec<u32> },
-    Crop { pages: Vec<Uid>, crops: Vec<Option<[f32; 4]>> },
-    PutAnnot { annot: Annot },
-    PutAnnots { annots: Vec<Annot> },
-    DeleteAnnots { ids: Vec<String> },
-    RemoveExisting { page: Uid, key: String },
-    SetForm { name: String, value: String },
-    ClearForm { names: Vec<String> },
-    SetMeta { meta: BTreeMap<String, String> },
-    SetOutline { outline: Vec<OutlineNode> },
-    SetDecor { decor: Option<Decor> },
+    Move {
+        pages: Vec<Uid>,
+        to: usize,
+    },
+    Duplicate {
+        pages: Vec<Uid>,
+    },
+    InsertBlank {
+        at: usize,
+        size: [f32; 2],
+    },
+    InsertFrom {
+        at: usize,
+        src: u32,
+        indices: Vec<u32>,
+    },
+    Crop {
+        pages: Vec<Uid>,
+        crops: Vec<Option<[f32; 4]>>,
+    },
+    PutAnnot {
+        annot: Annot,
+    },
+    PutAnnots {
+        annots: Vec<Annot>,
+    },
+    DeleteAnnots {
+        ids: Vec<String>,
+    },
+    RemoveExisting {
+        page: Uid,
+        key: String,
+    },
+    SetForm {
+        name: String,
+        value: String,
+    },
+    ClearForm {
+        names: Vec<String>,
+    },
+    SetMeta {
+        meta: BTreeMap<String, String>,
+    },
+    SetOutline {
+        outline: Vec<OutlineNode>,
+    },
+    SetDecor {
+        decor: Option<Decor>,
+    },
 }
 
 const MAX_UNDO: usize = 200;
@@ -161,15 +201,36 @@ pub struct Session {
 impl Session {
     pub fn new(pages: u32) -> Self {
         let state = Arc::new(EditState {
-            pages: (0..pages).map(|i| PageRef { uid: i + 1, src: Some(0), index: i, rot: 0, crop: None, blank: None }).collect(),
+            pages: (0..pages)
+                .map(|i| PageRef {
+                    uid: i + 1,
+                    src: Some(0),
+                    index: i,
+                    rot: 0,
+                    crop: None,
+                    blank: None,
+                })
+                .collect(),
             ..Default::default()
         });
-        Session { clean: state.clone(), state, undo: vec![], redo: vec![], next_uid: pages + 1 }
+        Session {
+            clean: state.clone(),
+            state,
+            undo: vec![],
+            redo: vec![],
+            next_uid: pages + 1,
+        }
     }
     /// Continues from a recovered state; it counts as unsaved.
     pub fn restore(pages: u32, state: EditState) -> Self {
         let mut s = Self::new(pages);
-        s.next_uid = state.pages.iter().map(|p| p.uid + 1).max().unwrap_or(1).max(s.next_uid);
+        s.next_uid = state
+            .pages
+            .iter()
+            .map(|p| p.uid + 1)
+            .max()
+            .unwrap_or(1)
+            .max(s.next_uid);
         s.undo.push(s.state.clone());
         s.state = Arc::new(state);
         s
@@ -187,12 +248,16 @@ impl Session {
         !self.redo.is_empty()
     }
     pub fn undo(&mut self) -> bool {
-        let Some(s) = self.undo.pop() else { return false };
+        let Some(s) = self.undo.pop() else {
+            return false;
+        };
         self.redo.push(std::mem::replace(&mut self.state, s));
         true
     }
     pub fn redo(&mut self) -> bool {
-        let Some(s) = self.redo.pop() else { return false };
+        let Some(s) = self.redo.pop() else {
+            return false;
+        };
         self.undo.push(std::mem::replace(&mut self.state, s));
         true
     }
@@ -223,8 +288,12 @@ impl Session {
             Op::Move { pages, to } => {
                 let set = known(&s, &pages)?;
                 let to = to.min(s.pages.len());
-                let before = s.pages[..to].iter().filter(|p| !set.contains(&p.uid)).count();
-                let (moved, mut rest): (Vec<_>, Vec<_>) = s.pages.into_iter().partition(|p| set.contains(&p.uid));
+                let before = s.pages[..to]
+                    .iter()
+                    .filter(|p| !set.contains(&p.uid))
+                    .count();
+                let (moved, mut rest): (Vec<_>, Vec<_>) =
+                    s.pages.into_iter().partition(|p| set.contains(&p.uid));
                 rest.splice(before..before, moved);
                 s.pages = rest;
             }
@@ -233,7 +302,10 @@ impl Session {
                 let mut out = Vec::with_capacity(s.pages.len() + set.len());
                 let mut copies = vec![];
                 for p in s.pages {
-                    let dup = set.contains(&p.uid).then(|| PageRef { uid: fresh(), ..p.clone() });
+                    let dup = set.contains(&p.uid).then(|| PageRef {
+                        uid: fresh(),
+                        ..p.clone()
+                    });
                     let from = p.uid;
                     out.push(p);
                     if let Some(d) = dup {
@@ -243,9 +315,23 @@ impl Session {
                 }
                 s.pages = out;
                 for (from, to) in copies {
-                    let extra: Vec<_> = s.annots.iter().filter(|a| a.page == from).map(|a| Annot { page: to, id: format!("{}-c{to}", a.id), ..a.clone() }).collect();
+                    let extra: Vec<_> = s
+                        .annots
+                        .iter()
+                        .filter(|a| a.page == from)
+                        .map(|a| Annot {
+                            page: to,
+                            id: format!("{}-c{to}", a.id),
+                            ..a.clone()
+                        })
+                        .collect();
                     s.annots.extend(extra);
-                    let gone: Vec<_> = s.removed.iter().filter(|r| r.0 == from).map(|r| (to, r.1.clone())).collect();
+                    let gone: Vec<_> = s
+                        .removed
+                        .iter()
+                        .filter(|r| r.0 == from)
+                        .map(|r| (to, r.1.clone()))
+                        .collect();
                     s.removed.extend(gone);
                 }
             }
@@ -254,11 +340,31 @@ impl Session {
                     return Err("That page size is not valid.".into());
                 }
                 let at = at.min(s.pages.len());
-                s.pages.insert(at, PageRef { uid: fresh(), src: None, index: 0, rot: 0, crop: None, blank: Some(size) });
+                s.pages.insert(
+                    at,
+                    PageRef {
+                        uid: fresh(),
+                        src: None,
+                        index: 0,
+                        rot: 0,
+                        crop: None,
+                        blank: Some(size),
+                    },
+                );
             }
             Op::InsertFrom { at, src, indices } => {
                 let at = at.min(s.pages.len());
-                let new: Vec<_> = indices.into_iter().map(|index| PageRef { uid: fresh(), src: Some(src), index, rot: 0, crop: None, blank: None }).collect();
+                let new: Vec<_> = indices
+                    .into_iter()
+                    .map(|index| PageRef {
+                        uid: fresh(),
+                        src: Some(src),
+                        index,
+                        rot: 0,
+                        crop: None,
+                        blank: None,
+                    })
+                    .collect();
                 s.pages.splice(at..at, new);
             }
             Op::Crop { pages, crops } => {
@@ -297,7 +403,8 @@ impl Session {
             return Ok(());
         }
         self.next_uid = next;
-        self.undo.push(std::mem::replace(&mut self.state, Arc::new(s)));
+        self.undo
+            .push(std::mem::replace(&mut self.state, Arc::new(s)));
         if self.undo.len() > MAX_UNDO {
             self.undo.remove(0);
         }
@@ -316,7 +423,13 @@ fn known(s: &EditState, pages: &[Uid]) -> Result<HashSet<Uid>, String> {
 
 fn put(s: &mut EditState, a: Annot) -> Result<(), String> {
     known(s, &[a.page])?;
-    let finite = a.rect.iter().chain(a.quads.iter().flatten()).chain(a.strokes.iter().flatten()).chain([&a.width, &a.opacity, &a.size]).all(|v| v.is_finite());
+    let finite = a
+        .rect
+        .iter()
+        .chain(a.quads.iter().flatten())
+        .chain(a.strokes.iter().flatten())
+        .chain([&a.width, &a.opacity, &a.size])
+        .all(|v| v.is_finite());
     if !finite || a.id.is_empty() {
         return Err("The annotation is not valid.".into());
     }
@@ -340,13 +453,28 @@ mod tests {
     #[test]
     fn move_delete_rotate_and_undo() {
         let mut s = Session::new(5);
-        s.apply(Op::Move { pages: vec![1, 2], to: 4 }).unwrap();
+        s.apply(Op::Move {
+            pages: vec![1, 2],
+            to: 4,
+        })
+        .unwrap();
         assert_eq!(uids(&s), [3, 4, 1, 2, 5]);
-        s.apply(Op::Move { pages: vec![5], to: 0 }).unwrap();
+        s.apply(Op::Move {
+            pages: vec![5],
+            to: 0,
+        })
+        .unwrap();
         assert_eq!(uids(&s), [5, 3, 4, 1, 2]);
         s.apply(Op::Delete { pages: vec![3, 1] }).unwrap();
-        s.apply(Op::Rotate { pages: vec![5], by: -1 }).unwrap();
-        assert_eq!((uids(&s), s.state().pages[0].rot, s.dirty()), (vec![5, 4, 2], 3, true));
+        s.apply(Op::Rotate {
+            pages: vec![5],
+            by: -1,
+        })
+        .unwrap();
+        assert_eq!(
+            (uids(&s), s.state().pages[0].rot, s.dirty()),
+            (vec![5, 4, 2], 3, true)
+        );
         while s.undo() {}
         assert_eq!((uids(&s), s.dirty()), (vec![1, 2, 3, 4, 5], false));
         while s.redo() {}
@@ -357,17 +485,28 @@ mod tests {
     fn refuses_to_empty_the_document_or_touch_unknown_pages() {
         let mut s = Session::new(2);
         assert!(s.apply(Op::Delete { pages: vec![1, 2] }).is_err());
-        assert!(s.apply(Op::Rotate { pages: vec![9], by: 1 }).is_err());
+        assert!(s
+            .apply(Op::Rotate {
+                pages: vec![9],
+                by: 1
+            })
+            .is_err());
         assert!(!s.can_undo() && !s.dirty());
     }
 
     #[test]
     fn duplicates_carry_annotations_and_new_ids() {
         let mut s = Session::new(2);
-        s.apply(Op::PutAnnot { annot: note("a", 1) }).unwrap();
+        s.apply(Op::PutAnnot {
+            annot: note("a", 1),
+        })
+        .unwrap();
         s.apply(Op::Duplicate { pages: vec![1] }).unwrap();
         assert_eq!(uids(&s), [1, 3, 2]);
-        assert_eq!(s.state().annots.iter().map(|a| a.page).collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(
+            s.state().annots.iter().map(|a| a.page).collect::<Vec<_>>(),
+            [1, 3]
+        );
         s.apply(Op::Delete { pages: vec![1] }).unwrap();
         assert_eq!(s.state().annots.len(), 1);
     }
@@ -376,7 +515,11 @@ mod tests {
     fn returning_to_the_saved_content_is_not_dirty() {
         let mut s = Session::new(3);
         for _ in 0..4 {
-            s.apply(Op::Rotate { pages: vec![2], by: 1 }).unwrap();
+            s.apply(Op::Rotate {
+                pages: vec![2],
+                by: 1,
+            })
+            .unwrap();
         }
         assert!(!s.dirty());
         let mut n = note("a", 1);
@@ -387,7 +530,11 @@ mod tests {
     #[test]
     fn restore_keeps_edits_and_never_reuses_ids() {
         let mut a = Session::new(3);
-        a.apply(Op::InsertBlank { at: 1, size: [100.0, 100.0] }).unwrap();
+        a.apply(Op::InsertBlank {
+            at: 1,
+            size: [100.0, 100.0],
+        })
+        .unwrap();
         let json = serde_json::to_string(&**a.state()).unwrap();
         let mut b = Session::restore(3, serde_json::from_str(&json).unwrap());
         assert!(b.dirty());

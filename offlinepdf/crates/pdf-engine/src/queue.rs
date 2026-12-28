@@ -23,7 +23,11 @@ pub(crate) struct Queue {
 }
 impl Default for Queue {
     fn default() -> Self {
-        Queue { inner: Mutex::default(), ready: Condvar::new(), top: AtomicU8::new(u8::MAX) }
+        Queue {
+            inner: Mutex::default(),
+            ready: Condvar::new(),
+            top: AtomicU8::new(u8::MAX),
+        }
     }
 }
 impl Queue {
@@ -43,7 +47,10 @@ impl Queue {
         self.top.load(Ordering::Relaxed)
     }
     fn sync(&self, g: &Inner) {
-        self.top.store(g.jobs.keys().next().map_or(u8::MAX, |k| k.0), Ordering::Relaxed);
+        self.top.store(
+            g.jobs.keys().next().map_or(u8::MAX, |k| k.0),
+            Ordering::Relaxed,
+        );
     }
     fn take(&self, g: &mut Inner) -> Option<Job> {
         let ((prio, _), run) = g.jobs.pop_first()?;
@@ -61,6 +68,10 @@ impl Queue {
     }
     pub fn pop_above(&self, prio: u8) -> Option<Job> {
         let mut g = self.lock();
-        if g.jobs.keys().next().is_some_and(|k| k.0 < prio) { self.take(&mut g) } else { None }
+        if g.jobs.keys().next().is_some_and(|k| k.0 < prio) {
+            self.take(&mut g)
+        } else {
+            None
+        }
     }
 }
