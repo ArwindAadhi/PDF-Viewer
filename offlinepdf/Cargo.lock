@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "conversion-core"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "base64 0.23.1",
  "calamine",
@@ -1134,7 +1134,7 @@ dependencies = [
 
 [[package]]
 name = "document-core"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1143,7 +1143,7 @@ dependencies = [
 
 [[package]]
 name = "document-editor"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "document-core",
  "flate2",
@@ -1161,7 +1161,7 @@ dependencies = [
 
 [[package]]
 name = "document-storage"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3198,7 +3198,7 @@ dependencies = [
 
 [[package]]
 name = "ocr-core"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "image",
  "pdf-engine",
@@ -3209,7 +3209,7 @@ dependencies = [
 
 [[package]]
 name = "offlinepdf"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "blake3",
  "conversion-core",
@@ -3332,7 +3332,7 @@ checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 
 [[package]]
 name = "pdf-engine"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "libloading 0.8.9",
  "serde",
@@ -3341,7 +3341,7 @@ dependencies = [
 
 [[package]]
 name = "pdf-inspect"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 dependencies = [
  "lopdf",
  "serde",

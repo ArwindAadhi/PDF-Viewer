@@ -6,7 +6,7 @@ publish.workspace = true
 description = "Offline document viewer, editor and converter"
 
 [build-dependencies]
-tauri-build = "2.8"
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 pdf-engine = { path = "../crates/pdf-engine" }
@@ -17,7 +17,7 @@ conversion-core = { path = "../crates/conversion-core" }
 ocr-core = { path = "../crates/ocr-core" }
 pdf-inspect = { path = "../crates/pdf-inspect" }
 getrandom = "0.3"
-tauri = "2.13"
+tauri = { version = "2.13", features = [] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2.5"

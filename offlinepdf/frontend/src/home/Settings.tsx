@@ -46,7 +46,14 @@ export function Settings() {
           <button className="btn" onClick={async () => { const to = await save({ title: "Back up library", defaultPath: "OfflinePDF library.db", filters: [{ name: "Library backup", extensions: ["db"] }] }); if (to) call("backup_library", { to }).then(() => toast("Library backed up")).catch(fail); }}>Back up library…</button>
           <button className="btn" onClick={() => void restore().catch(fail)}>Restore library…</button></div>
       </section>
-      <section><h2>About</h2><p>OfflinePDF {version}. It works without the internet: no account, no uploads, no usage reports. Web links open in your browser only after you confirm.</p></section>
+      <section><h2>About</h2><p>OfflinePDF {version}. It works without the internet: no account, no uploads, no usage reports. Web links open in your browser only after you confirm.</p><Licenses /></section>
     </div>
   );
+}
+
+/** Notices that the licences of the libraries inside the app ask for. */
+function Licenses() {
+  const [text, setText] = useState("");
+  const load = () => text || fetch("/licenses.txt").then((r) => r.text()).then(setText).catch(fail);
+  return <details onToggle={(e) => e.currentTarget.open && void load()}><summary>Open-source licences</summary><pre className="licenses" tabIndex={0}>{text}</pre></details>;
 }

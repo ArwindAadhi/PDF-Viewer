@@ -1,5 +1,14 @@
 # OfflinePDF
 
+Offline document viewer, editor, converter and library for Windows 11, written in Rust with Tauri 2. The program is in
+[`offlinepdf/`](offlinepdf). Start with [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md): features, limits, measurements, build and start.
+
+Everything below describes the **earlier Flutter app**, whose source is still in this folder.
+
+---
+
+# OfflinePDF (Flutter)
+
 **OfflinePDF** is a lightweight, fast, strictly offline-first PDF viewer built with Flutter, Dart, and native PDFium (via `pdfrx`).
 
 > **Core philosophy:** Performance > Reliability > Simplicity > Features.

@@ -3,10 +3,11 @@
 Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scripts/env.sh` (Git Bash) or `. .\scripts\env.ps1`.
 
 ## Next step
-Phase 9: offline proof, Windows checks (long paths, read-only, removable), CROSS_PLATFORM feasibility in ARCHITECTURE.md.
-Then phase 10: NSIS installer, licences, security audit, remaining documents of Part 24, final report.
+All phases of the brief are done as release candidate 1.0.0-rc.1. Open points for the owner: RELEASE_CHECKLIST.md.
 
 ## Log
+- 2026-12-29: Phases 9 and 10. Suites `platform.mjs`, `installed.mjs`, scripts `netwatch.ps1`, `test-installer.ps1`, `licenses.py`,
+  damaged-file run (`pdf-engine/examples/damage.rs`), installer with "Open with" entry, all documents of Part 24, FINAL_REPORT.
 - 2026-12-29: Phase 8 done, see PERFORMANCE_BENCHMARKS. Leak and starved commands fixed. `tests/ui/bench.mjs start|open|use`.
   Run the library suite on its own: next to the others it overloads the PC and time-based checks fail.
 - 2026-12-29: Phase 7 done: filters by folder, extension and target format; files moved by other programs keep their entry;

@@ -105,3 +105,4 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margi
 .pagepic { position: relative; background: #fff; box-shadow: var(--shadow); overflow: hidden; } .pagepic canvas { width: 100%; height: 100%; display: block; } .pagepic i { position: absolute; border-radius: 2px; } .group { display: flex; flex-wrap: wrap; gap: 14px; padding: 10px 2px; border-bottom: 1px solid var(--line); } .diff { display: grid; grid-template-columns: 210px 1fr 1fr; gap: 18px; } .diff > div { min-width: 0; } .diff .rows { max-height: 62vh; } .diff .item { width: 100%; text-align: left; } .diff .pagepic { margin-bottom: 8px; } .protect fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 body:has(.modal) .toasts { bottom: auto; top: 12px; }
 .filters select { max-width: 210px; }
+.licenses { max-height: 420px; overflow: auto; font-size: 11px; white-space: pre-wrap; user-select: text; }
