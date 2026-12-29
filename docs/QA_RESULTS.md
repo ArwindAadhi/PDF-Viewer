@@ -1,15 +1,17 @@
-# Test results (2026-12-29, version 1.0.0-rc.1)
+# Test results (2026-12-29, version 1.0.0-rc.2)
 
 | Test | Result |
 |---|---|
-| Rust: `cargo test --workspace` | PASS, 77 of 77 |
+| Rust: `cargo test --workspace` | PASS, 96 of 96 |
 | Interface units: `npx vitest run` | PASS, 6 of 6 |
 | Types, lint, format: `tsc`, `cargo clippy`, `cargo fmt --check` | PASS, no findings |
-| Running app: `scripts/ui.sh` and `convert.mjs` | PASS, 88 of 88 |
+| Running app: `scripts/ui.sh` and `convert.mjs` | PASS, 100 of 100, and 11 of 11 for the phone screens |
 | Installed app: `scripts/test-installer.ps1` | PASS: install, install again, start, edit, save a copy, search, remove |
 | Known flaws and licences: `cargo audit`, `npm audit`, `cargo deny` | PASS |
 
-Checks per suite: edit-a 7, edit-b 11, edit-c 7, inspect 6, viewer-a 9, viewer-b 11, viewer-c 10, library 5, platform 9, convert 13.
+Checks per suite: edit-a 7, edit-b 11, edit-c 7, inspect 6, viewer-a 9, viewer-b 11, viewer-c 10, library 5, platform 9, convert 13, sign 5, web 3, xfa 4;
+phone 11 (the Windows app with a phone-sized window, real touch events and simulated answers of the Android functions).
+The Android package itself was checked for signature, content and 16 KB alignment, not started.
 The suites drive the real app with its own data folder. Most use the faster `quick` build of the same code; the installer test
 uses the shipped program. Correction: an earlier report named 78 app checks when there were 72.
 
@@ -17,7 +19,9 @@ uses the shipped program. Correction: an earlier report named 78 app checks when
 | What | Why |
 |---|---|
 | BLOCKED: printing on paper | no printer here |
-| BLOCKED: macOS, phones | no such device here |
+| BLOCKED: the Android package on a phone | no phone connected; an emulator needs virtualization, which is off |
+| BLOCKED here: macOS | no Mac; `.github/workflows/mac.yml` builds and starts it on GitHub |
+| Smart cards, the real Windows certificate store, Adobe Reader, official XFA forms | not available, or the owner's own |
 | Network physically cut | would have stopped other programs; connections were watched instead |
 | Real documents of the owner | only made-up files were used, so unusual real files may show new problems |
 | First start after switching the PC on, other graphics cards, touch and pen | not available or not done |

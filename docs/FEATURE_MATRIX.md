@@ -35,4 +35,8 @@ BLOCKED: could not be tested here. Conversions: FORMAT_SUPPORT_MATRIX. PDF extra
 | Offline | Everything above without the internet | PASS by watching connections; the network was not cut |
 | Fast web view (linearized) copy | | PASS |
 | PDF/A and accessibility | | PARTIAL: signs only, no certification |
-| macOS, Android, iOS | | NOT IMPLEMENTED; see ARCHITECTURE |
+| Android | Open, share, save to the phone, read, search, notes, page editing, touch | PARTIAL: package built and signed; its screens pass 11 checks in the Windows app with touch and a phone-sized window, with the phone's own functions simulated |
+| | On a real phone | BLOCKED: no phone connected, no emulator possible here |
+| | Conversion, text recognition, certificate signing, checking signatures, XFA, fast web view | NOT IMPLEMENTED on the phone and not shown there |
+| macOS | | PARTIAL: code passes the compiler check for Apple chips; not run on a Mac when this was written |
+| iPhone | | NOT IMPLEMENTED; see ARCHITECTURE |

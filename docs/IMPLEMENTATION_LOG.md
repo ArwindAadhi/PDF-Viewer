@@ -3,9 +3,14 @@
 Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scripts/env.sh` (Git Bash) or `. .\scripts\env.ps1`.
 
 ## Next step
-All phases of the brief are done as release candidate 1.0.0-rc.1. Open points for the owner: RELEASE_CHECKLIST.md.
+Release candidate 1.0.0-rc.2. Open: the Android package on a real phone, the Mac version, and RELEASE_CHECKLIST.md.
 
 ## Log
+- 2026-12-29: Mac. `scripts/get-mac-engine.sh`, `tauri.macos.conf.json`, `tests/mac-launch.sh`, `.github/workflows/mac.yml` (starts only
+  by hand or with a tag `mac-build-*`, one run is up to 30 minutes). Checked here with `cargo check` for `aarch64-apple-darwin`.
+- 2026-12-29: Android. `src-tauri/src/phone.rs`, `gen/android/.../Phone.kt`, `frontend/src/{platform,files,phone}`, suite `phone.mjs`.
+  Build: `bash scripts/android-build.sh`; tools and signing key are in `.dev/android` (`android-env.sh`, `android-key.sh`).
+  Lesson: look at `git status` after building with stand-in files; an empty `libpdfium.dylib` got into a commit.
 - 2026-12-29: XFA forms. `crates/xfa-form` (helper process and its AppContainer), `document-editor/src/xfa.rs` (data back into
   the file), `src-tauri/src/xfa.rs`, `reader/XfaView.tsx`, suite `xfa.mjs`, sample made by `tests/xfa/make.py`. The engine is not
   in git: run `scripts/get-xfa-engine.sh` once. Lesson: a lock taken in the head of `while let` lasts for the whole loop body.

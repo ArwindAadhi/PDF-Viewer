@@ -44,6 +44,12 @@ Not measured: the first start after switching the PC on.
 First document of a session, 11_text_100p, 8 runs: 140 ms median 1.5 s after start; 214 ms median (133 to 256) at the very moment
 the window is ready, which misses the target.
 
+## Version 1.0.0-rc.2 compared
+Same runs with the release build of rc.2, 5 rounds: first picture over all files cold P50 103 ms (rc.1: 100), slowest 272 ms (269);
+warm P50 90 ms (86), slowest 142 ms (109). Scan cold 263 ms, image-heavy 202 ms; these two still miss 200 ms. Start with a file:
+761 ms with a new profile, 632 ms with a used one (718 and 608). The differences are within what these runs vary.
+The tables above and the memory numbers below are from rc.1. The Android and Mac versions were not measured.
+
 ## Use
 | | Result |
 |---|---|

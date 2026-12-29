@@ -4,7 +4,7 @@ Own review of the code with automated checks; not an outside audit.
 
 | Topic | Finding | Evidence |
 |---|---|---|
-| Known flaws in libraries | none in 612 Rust and all npm packages; 6 packages are no longer maintained (paste, rustybuzz, ttf-parser; zbus_names, zvariant and zvariant_derive are not in the Windows build) | `cargo audit`, `npm audit` |
+| Known flaws in libraries | none in 614 Rust and all npm packages; 6 packages are no longer maintained (paste, rustybuzz, ttf-parser; zbus_names, zvariant and zvariant_derive are not in the Windows build) | `cargo audit`, `npm audit` |
 | Network | no network library in the app; no endpoint beyond this PC in 264 looks at 60 processes during reading, editing, converting and recognition | `scripts/netwatch.ps1`. The network was not physically cut |
 | Damaged PDFs | 20,357 randomly damaged files, no crash, slowest 53 ms | `cargo run --example damage` in `pdf-engine`. Small files; not a substitute for long fuzzing |
 | Programs started | only Explorer, and LibreOffice and Tesseract if the user has them; fixed arguments, no shell, time limits, ended with the app | `commands.rs`, `office.rs`, `tesseract.rs` |
@@ -23,4 +23,9 @@ Own review of the code with automated checks; not an outside audit.
 - The installer is not signed, so Windows SmartScreen will warn. A certificate costs money and was not bought.
 - The library, the text index and previews are stored unencrypted in the user's profile. Pages of password-protected files get
   no stored previews.
+- The Android version asks for the network permission, because the web view may need it for the app's own internal addresses.
+  Whether it can be dropped has to be tried on a phone. Unencrypted connections are switched off, and the app has no network code.
+- The Android package is signed with a key made here (`.dev/android/key`, not in git). Whoever has it can publish updates; if it is
+  lost, a new version can only be installed after removing the old one.
+- The Mac version is not signed by Apple, so macOS will warn.
 - Withdrawn certificates are not noticed, because that would need the internet.
