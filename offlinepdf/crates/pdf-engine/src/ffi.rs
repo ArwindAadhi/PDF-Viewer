@@ -22,15 +22,15 @@ pub struct Pause {
 }
 
 macro_rules! api {
-    ($($name:ident: fn($($t:ty),*) $(-> $r:ty)?;)*) => {
-        pub struct Api { $(pub $name: unsafe extern "C" fn($($t),*) $(-> $r)?,)* _lib: libloading::Library }
+    ($($(#[$when:meta])* $name:ident: fn($($t:ty),*) $(-> $r:ty)?;)*) => {
+        pub struct Api { $($(#[$when])* pub $name: unsafe extern "C" fn($($t),*) $(-> $r)?,)* _lib: libloading::Library }
         impl Api {
             /// # Safety
             /// `path` must be a genuine PDFium library.
             pub unsafe fn load(path: &std::path::Path) -> Result<Self, libloading::Error> {
                 let lib = libloading::Library::new(path)?;
-                $(let $name = *lib.get::<unsafe extern "C" fn($($t),*) $(-> $r)?>(concat!(stringify!($name), "\0").as_bytes())?;)*
-                Ok(Api { $($name,)* _lib: lib })
+                $($(#[$when])* let $name = *lib.get::<unsafe extern "C" fn($($t),*) $(-> $r)?>(concat!(stringify!($name), "\0").as_bytes())?;)*
+                Ok(Api { $($(#[$when])* $name,)* _lib: lib })
             }
         }
     };
@@ -56,6 +56,8 @@ api! {
     FPDF_RenderPageBitmap_Start: fn(Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int, *mut Pause) -> c_int;
     FPDF_RenderPage_Continue: fn(Ptr, *mut Pause) -> c_int;
     FPDF_RenderPage_Close: fn(Ptr);
+    // Draws on a Windows device; the library has it on no other system.
+    #[cfg(windows)]
     FPDF_RenderPage: fn(Ptr, Ptr, c_int, c_int, c_int, c_int, c_int, c_int);
     FPDFText_LoadPage: fn(Ptr) -> Ptr;
     FPDFText_ClosePage: fn(Ptr);

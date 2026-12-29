@@ -3,7 +3,7 @@
 1. **Architecture:** Rust and Tauri 2, React interface in WebView2. See ARCHITECTURE.md.
 2. **Rust workspace:** `pdf-engine`, `document-core`, `document-editor`, `document-storage`, `conversion-core`, `ocr-core`, `pdf-inspect`, `pdf-sign`, `xfa-form`, app in `src-tauri`; about 22,600 lines of Rust and 4,600 of TypeScript, tests included.
 3. **Implemented features:** FEATURE_MATRIX.md.
-4. **Not supported:** scripts in ordinary forms, iPhone. The Android version is untested on a phone and has no conversions; the Mac version is new and hardly tested. PDF/A and accessibility checks are partial.
+4. **Not supported:** scripts in ordinary forms, iPhone. The Android version is untested on a phone and has no conversions; the Mac version starts, but opening PDFs was only fixed after its one test run. PDF/A and accessibility checks are partial.
 5. **Formats:** FORMAT_SUPPORT_MATRIX.md. PDF to Word and Excel are PARTIAL. DOC, ODT, RTF, PPT and PPTX need LibreOffice.
 6. **PDF engine:** PDFium; reasons and measurements against MuPDF in RENDERING_ENGINE_EVALUATION.md.
 7. **Conversion engine:** own converters, WebView2 for layout, optional LibreOffice; CONVERSION_ARCHITECTURE.md.

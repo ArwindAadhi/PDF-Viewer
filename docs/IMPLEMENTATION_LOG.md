@@ -6,6 +6,9 @@ Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scri
 Release candidate 1.0.0-rc.2. Open: the Android package on a real phone, the Mac version, and RELEASE_CHECKLIST.md.
 
 ## Log
+- 2026-12-29: First Mac run on GitHub (`mac-build-1`, 4 minutes): app and dmg built, app started, no PDF opened. Cause:
+  `FPDF_RenderPage` exists only in the Windows library, and the loader wants every function. The same fault was in the first
+  Android package. Fixed; `scripts/check-engine.py` now checks each library while building. New suite `webkit.mjs`.
 - 2026-12-29: Mac. `scripts/get-mac-engine.sh`, `tauri.macos.conf.json`, `tests/mac-launch.sh`, `.github/workflows/mac.yml` (starts only
   by hand or with a tag `mac-build-*`, one run is up to 30 minutes). Checked here with `cargo check` for `aarch64-apple-darwin`.
 - 2026-12-29: Android. `src-tauri/src/phone.rs`, `gen/android/.../Phone.kt`, `frontend/src/{platform,files,phone}`, suite `phone.mjs`.

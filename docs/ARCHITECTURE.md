@@ -34,7 +34,7 @@ The same Rust core and the same interface serve every system. What differs sits 
 
 | | macOS (Apple chips) | Android (64-bit ARM, version 7 and later) | iOS |
 |---|---|---|---|
-| State | code written and type-checked for the Mac; not linked or run, as no Mac is here | app package built; not run on a phone yet | not built |
+| State | builds and starts on GitHub; that first build could not open PDFs, the fix has not run on a Mac yet | app package built; not run on a phone yet | not built |
 | PDFium | `libpdfium.dylib` in the app, from `scripts/get-mac-engine.sh` | `libpdfium.so` in the package | must be linked statically; loading at run time is not allowed for shipped apps |
 | Files | paths, as on Windows | the system's picker; see below | the same way as Android, with document pickers |
 | Page pictures | `createImageBitmap` where `ImageDecoder` is missing | as on Windows | as macOS |

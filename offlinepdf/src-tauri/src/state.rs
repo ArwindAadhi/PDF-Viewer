@@ -341,9 +341,11 @@ impl App {
         self.engine.get().unwrap().clone().map_err(Into::into)
     }
     pub fn start_engine(&self, dll: &Path) {
-        let _ = self
-            .engine
-            .set(Engine::start(dll).map_err(|e| e.to_string()));
+        let engine = Engine::start(dll).map_err(|e| e.to_string());
+        if let Err(e) = &engine {
+            eprintln!("The PDF engine did not start: {e}");
+        }
+        let _ = self.engine.set(engine);
         *lock(&self.engine_ready.0) = true;
         self.engine_ready.1.notify_all();
     }

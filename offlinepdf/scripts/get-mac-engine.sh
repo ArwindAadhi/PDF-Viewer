@@ -8,4 +8,5 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 -o "$tmp/pdfium.tgz" https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8230/pdfium-mac-arm64.tgz
 echo "$sum  $tmp/pdfium.tgz" | shasum -a 256 -c -
 tar -xzf "$tmp/pdfium.tgz" -C "$tmp" lib/libpdfium.dylib
+python3 scripts/check-engine.py "$tmp/lib/libpdfium.dylib"
 mkdir -p src-tauri/native && mv "$tmp/lib/libpdfium.dylib" src-tauri/native/

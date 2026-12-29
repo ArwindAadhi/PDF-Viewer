@@ -1026,6 +1026,7 @@ impl Engine {
             .map(|n| (id, n))
     }
     /// Draws a page on a Windows printer. `dc` is the printer's device context, `area` its place in device pixels.
+    #[cfg(windows)]
     pub fn print_page(
         &self,
         id: DocId,

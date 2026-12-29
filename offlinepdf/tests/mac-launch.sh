@@ -13,4 +13,5 @@ for i in $(seq 1 60); do
   n=$(sqlite3 -readonly "$data/data/library.db" "select pages from documents where opened is not null and pages > 0" 2>/dev/null || true)
   [ -n "$n" ] && { sleep 3; screencapture -x mac-launch.png || true; kill -0 $pid; echo "PASS opened a file with $n pages after $((i / 2)) s"; exit 0; }
 done
-echo "FAIL the file was not opened"; cat "$data/log.txt"; exit 1
+echo "FAIL the file was not opened"; cat "$data/log.txt"; screencapture -x mac-launch.png || true
+sqlite3 -readonly "$data/data/library.db" "select name, pages, opened from documents" || true; ls -lR "$data" | head -40; exit 1
