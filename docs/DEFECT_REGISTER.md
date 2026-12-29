@@ -29,3 +29,6 @@ Status is for the new app. "Open" means not yet covered by a test.
 | 18 | Editing the contents removed web links from its entries | Fixed; no test of its own |
 | 19 | A cleared check box stopped the whole document from being saved | Fixed, tested in edit-c |
 | 20 | SVG drawings: joined Tamil letters were drawn on top of each other | Fixed by using the browser engine for such drawings; conversion tested, look checked by eye only |
+| 21 | A crafted name tree that points at itself could hang inspecting and saving | Fixed, two Rust tests |
+| 22 | Deleting repeated pages crashed the window while its dialog closed | Fixed, UI test |
+| 23 | Marks in the comparison lay beside the changed words | Fixed, UI test checks the position |

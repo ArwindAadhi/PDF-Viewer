@@ -32,11 +32,11 @@ await check("PDF pages become pictures in their own folder", async () => {
 });
 await check("stopping a job removes what it wrote; the rest goes on", async () => {
   await page.evaluate(() => 0); await add(p("long.pdf"), p("plain.txt")); await to("long.pdf", "png"); await to("plain.txt", "html"); await page.getByLabel(/^Pages of PDF files/).fill(""); await page.getByLabel(/^Resolution/).fill("200"); await convert();
-  await page.waitForFunction(async () => (await window.__TAURI_INTERNALS__.invoke("convert_jobs"))[0].done > 2); await page.locator(".jobs li", { hasText: "long.pdf" }).getByRole("button", { name: "Stop" }).click(); const j = await idle(); eq(j.map((x) => x.status), ["cancelled", "done"]); ok(!out().includes("long PNG (2)"), "folder left"); await fresh();
+  for (let i = 0; !((await jobs())[0]?.done > 2); i++) { ok(i < 400, "progress"); await sleep(20); } await page.locator(".jobs li", { hasText: "long.pdf" }).getByRole("button", { name: "Stop" }).click(); const j = await idle(); eq(j.map((x) => x.status), ["cancelled", "done"]); ok(!out().includes("long PNG (2)"), "folder left"); await fresh();
 });
 await check("a protected PDF asks for its password; a wrong one can be corrected", async () => {
   await add(a.file("07_password_protected.pdf", "secret.pdf")); await to("secret.pdf", "txt"); ok(await page.getByRole("button", { name: "Convert 1 file" }).isDisabled(), "needs the password first"); await page.getByLabel("Password for secret.pdf").fill("wrong"); await convert(); let [j] = await idle(); eq([j.status, j.code], ["failed", "password"]);
-  await page.getByLabel("Password for secret.pdf").fill("offline123"); await page.getByRole("button", { name: "Try again" }).click(); await page.waitForFunction(async () => (await window.__TAURI_INTERNALS__.invoke("convert_jobs"))[0]?.status === "done"); ok(fs.readFileSync(p("secret.txt"), "utf8").length > 20, "text"); await fresh();
+  await page.getByLabel("Password for secret.pdf").fill("offline123"); await page.getByRole("button", { name: "Try again" }).click(); for (let i = 0; (await jobs())[0]?.status !== "done"; i++) { ok(i < 150, "finished in time"); await sleep(100); } ok(fs.readFileSync(p("secret.txt"), "utf8").length > 20, "text"); await fresh();
 });
 await check("several pictures become one PDF, in a chosen folder", async () => {
   fs.mkdirSync(p("Ergebnis"), { recursive: true }); await add(sample("picture.png", "b.png"), sample("drawing.svg", "c.svg")); await to("b.png", "pdf"); await to("c.svg", "pdf"); await page.getByLabel("Join all pictures into one PDF").check(); await a.answer(p("Ergebnis")); await page.getByRole("button", { name: "Choose folder" }).click(); await page.getByRole("button", { name: "Create one PDF" }).click(); const [j] = await idle();

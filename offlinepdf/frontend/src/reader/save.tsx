@@ -11,12 +11,12 @@ import { menuExtras } from "./extras";
 import { menuPages, parsePages } from "./PageTools";
 
 const PDF = [{ name: "PDF documents", extensions: ["pdf"] }];
-const stem = (p: string) => p.split(/[\\/]/).pop()!.replace(/\.pdf$/i, "");
-const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
-const today = () => new Date().toLocaleDateString();
+export const stem = (p: string) => p.split(/[\\/]/).pop()!.replace(/\.pdf$/i, "");
+export const folderOf = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
+export const today = () => new Date().toLocaleDateString();
 
 /** Runs work that must not be interrupted by further edits. */
-async function blocking<T>(text: string, f: () => Promise<T>): Promise<T> {
+export async function blocking<T>(text: string, f: () => Promise<T>): Promise<T> {
   set({ blocking: text });
   try {
     return await f();
@@ -25,7 +25,7 @@ async function blocking<T>(text: string, f: () => Promise<T>): Promise<T> {
   }
 }
 /** The Windows dialog itself asks before an existing file is chosen, so its answer allows replacing. */
-const target = async (title: string, name: string, folder: string) => {
+export const target = async (title: string, name: string, folder: string) => {
   const p = await pickSave({ title, defaultPath: `${folder}\\${name}.pdf`, filters: PDF });
   return p && !/\.pdf$/i.test(p) ? `${p}.pdf` : p;
 };
