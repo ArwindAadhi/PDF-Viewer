@@ -163,7 +163,7 @@ export function Library({ mode }: { mode: Screen }) {
             {mode === "collections" && coll !== null && <Item onClick={() => act("collection_file", { collection: coll, ids, on: false })}>Remove from this collection</Item>}
             <Item onClick={newColl}>New collection…</Item>
           </Menu>
-          {features.Convert && <Btn small label="Convert…" onClick={() => { set({ screen: "convert" }); setTimeout(() => window.dispatchEvent(new CustomEvent("convert-files", { detail: chosen.map((r) => r.path) })), 50); }} />}
+          {features.Convert && <Btn small label="Convert…" onClick={() => { openers.other(chosen.map((r) => r.path)); }} />}
           {chosen.length > 1 && chosen.every((r) => r.kind === "pdf") && <Btn small label="Merge…" onClick={() => merge(chosen.map((r) => r.path))} />}
           <Btn small icon={<Copy size={14} />} label="Copy to…" onClick={() => transfer(true)} /><Btn small label="Move to…" onClick={() => transfer(false)} />
           <Btn small label="Remove from library" onClick={async () => { if (await confirm("Remove from the library?", `${chosen.length} ${chosen.length === 1 ? "entry is" : "entries are"} removed with their tags, bookmarks and reading position. The files stay on disk.`, "Remove")) void act("remove_entries", { ids }); }} />

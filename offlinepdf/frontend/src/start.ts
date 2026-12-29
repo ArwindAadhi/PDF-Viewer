@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call } from "./api";
-import { ask, closeMany, fail, flushView, get, openFile, patchTab, set, setUi, tabOf, toast } from "./store";
+import { ask, closeMany, confirm, fail, flushView, get, hooks, openFile, patchTab, set, setUi, tabOf, toast } from "./store";
 import type { DocRow, DocState, UiSettings } from "./types";
 import { applyState } from "./store";
 import { openPaths } from "./commands";
@@ -44,6 +44,7 @@ export async function start() {
   const w = getCurrentWindow();
   await w.onCloseRequested(async (e) => {
     e.preventDefault();
+    if (hooks.busy() && !(await confirm("Stop the conversions?", "Files are still being converted. Closing OfflinePDF stops them; finished files stay.", "Stop and close"))) return;
     const dirty = get().tabs.filter((t) => t.state.dirty).map((t) => t.id);
     await Promise.all(get().tabs.map((t) => flushView(t.id)));
     // Only unsaved documents are closed one by one; the rest reopen next time.

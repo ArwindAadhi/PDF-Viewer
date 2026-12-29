@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod cache;
 mod commands;
+mod convert;
 mod edit;
 mod files;
 mod library;
@@ -8,6 +9,7 @@ mod print;
 mod protocol;
 mod save;
 mod state;
+mod webprint;
 use state::{lock, App};
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -40,6 +42,13 @@ fn pdfium(handle: &tauri::AppHandle) -> PathBuf {
         .unwrap_or_else(|| "pdfium.dll".into())
 }
 
+/// Commands are for the interface only, never for a window that lays out somebody's document.
+fn only_main(
+    f: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    move |i| i.message.webview().label() == "main" && f(i)
+}
+
 fn main() {
     let started = std::time::Instant::now();
     let isolated = std::env::var_os("OFFLINEPDF_DATA").is_some();
@@ -61,8 +70,21 @@ fn main() {
             let app = ctx.app_handle().clone();
             // Handlers wait for the engine, so they must not block the interface thread.
             tauri::async_runtime::spawn_blocking(move || {
-                out.respond(protocol::handle(&app.state::<App>(), req.uri().path(), req.uri().query().unwrap_or("")));
+                out.respond(protocol::handle(
+                    &app.state::<App>(),
+                    req.uri().path(),
+                    req.uri().query().unwrap_or(""),
+                ));
             });
+        })
+        .register_uri_scheme_protocol("print", |_, req| webprint::serve(req.uri().path()))
+        .manage(convert::Queue::default())
+        .on_window_event(|w, e| {
+            // A hidden window for page layout must not keep the app alive.
+            if w.label() == "main" && matches!(e, tauri::WindowEvent::Destroyed) {
+                w.state::<convert::Queue>().stop_all();
+                w.app_handle().exit(0);
+            }
         })
         .setup(move |tauri| {
             let handle = tauri.handle().clone();
@@ -72,6 +94,7 @@ fn main() {
                 None => tauri.path().app_local_data_dir()?,
             };
             std::fs::create_dir_all(&data)?;
+            convert::sweep(&data);
             let store = document_storage::Store::open(&data.join("library.db"))?;
             let ui = store.setting("ui").unwrap_or_default();
             let mb = |k: &str, d: u64| ui.get(k).and_then(|v| v.as_u64()).unwrap_or(d) << 20;
@@ -87,7 +110,10 @@ fn main() {
                 cancels: Default::default(),
                 next: 1.into(),
                 started,
-                pending: std::sync::Mutex::new(file_args(std::env::args(), &std::env::current_dir().unwrap_or_default())),
+                pending: std::sync::Mutex::new(file_args(
+                    std::env::args(),
+                    &std::env::current_dir().unwrap_or_default(),
+                )),
                 renders: Default::default(),
                 data: data.clone(),
             };
@@ -102,33 +128,91 @@ fn main() {
                     app.thumbs.trim(disk / 2);
                 }
             });
-            let dark = ui.get("theme").and_then(|t| t.as_str()).is_some_and(|t| t == "dark");
-            let bg = if dark { tauri::window::Color(24, 26, 30, 255) } else { tauri::window::Color(243, 242, 238, 255) };
+            let dark = ui
+                .get("theme")
+                .and_then(|t| t.as_str())
+                .is_some_and(|t| t == "dark");
+            let bg = if dark {
+                tauri::window::Color(24, 26, 30, 255)
+            } else {
+                tauri::window::Color(243, 242, 238, 255)
+            };
             WebviewWindowBuilder::new(tauri, "main", WebviewUrl::default())
                 .title("OfflinePDF")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(640.0, 480.0)
                 .background_color(bg)
                 .data_directory(data.join("webview"))
-                // --disable-features is Tauri's default list. Graphite compiles its GPU programs on first use, which
-                // delayed the first page by about 145 ms. The rest stops the runtime's own background traffic.
-                .additional_browser_args("--disable-skia-graphite --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking --disable-component-update --disable-domain-reliability --disable-sync --no-pings")
+                .additional_browser_args(webprint::BROWSER_ARGS)
                 .on_navigation(|u| u.host_str() == Some("tauri.localhost") || u.scheme() == "tauri")
                 .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            commands::startup, commands::get_setting, commands::set_setting, commands::open_document, commands::load_sizes, commands::close_document, commands::cancel,
-            commands::page_meta, commands::page_text, commands::outline, commands::form_type, commands::form_names, commands::document_info, commands::search_document, commands::save_reading,
-            commands::bookmarks, commands::add_bookmark, commands::edit_bookmark, commands::open_link, commands::reveal, commands::check_files,
-            commands::stats, commands::clear_cache, commands::backup_library,
-            edit::edit, edit::crop_margins, edit::undo, edit::insert_pdf, edit::recover, edit::import_image, edit::store_drawing,
-            print::printers, print::print_document,
-            save::save_document, save::export_pages, save::split_document, save::merge_files, save::probe_pdf,
-            library::library, library::import, library::flag, library::tag, library::forget_recent, library::remove_entries, library::collections,
-            library::collection_edit, library::collection_file, library::rename_file, library::transfer, library::recycle, library::duplicates,
-            library::build_index, library::search_library,
-        ])
+        .invoke_handler(only_main(tauri::generate_handler![
+            commands::startup,
+            commands::get_setting,
+            commands::set_setting,
+            commands::open_document,
+            commands::load_sizes,
+            commands::close_document,
+            commands::cancel,
+            commands::page_meta,
+            commands::page_text,
+            commands::outline,
+            commands::form_type,
+            commands::form_names,
+            commands::document_info,
+            commands::search_document,
+            commands::save_reading,
+            commands::bookmarks,
+            commands::add_bookmark,
+            commands::edit_bookmark,
+            commands::open_link,
+            commands::reveal,
+            commands::check_files,
+            commands::stats,
+            commands::clear_cache,
+            commands::backup_library,
+            edit::edit,
+            edit::crop_margins,
+            edit::undo,
+            edit::insert_pdf,
+            edit::recover,
+            edit::import_image,
+            edit::store_drawing,
+            print::printers,
+            print::print_document,
+            save::save_document,
+            save::export_pages,
+            save::split_document,
+            save::merge_files,
+            save::probe_pdf,
+            library::library,
+            library::import,
+            library::flag,
+            library::tag,
+            library::forget_recent,
+            library::remove_entries,
+            library::collections,
+            library::collection_edit,
+            library::collection_file,
+            library::rename_file,
+            library::transfer,
+            library::recycle,
+            library::duplicates,
+            library::build_index,
+            library::search_library,
+            convert::convert_info,
+            convert::convert_probe,
+            convert::convert_start,
+            convert::convert_jobs,
+            convert::convert_cancel,
+            convert::convert_retry,
+            convert::convert_clear,
+            convert::conversion_history,
+            convert::clear_conversion_history,
+            convert::check_office,
+        ]))
         .run(tauri::generate_context!())
         .expect("OfflinePDF could not start");
 }

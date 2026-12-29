@@ -94,3 +94,9 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margi
 @media (prefers-reduced-motion: no-preference) { .btn, .nav, .tab, .card { transition: background-color .12s; } }
 
 .modal.split, .modal.merge { width: min(620px, 94vw); } .mergelist { list-style: none; margin: 0 0 10px; padding: 0; max-height: 42vh; overflow: auto; } .mergelist li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); } .mergelist .clip { flex: 1; min-width: 0; } .mergelist .muted { white-space: nowrap; }
+
+.dropzone { display: flex; align-items: center; gap: 14px; padding: 18px; border: 1.5px dashed var(--line); border-radius: 10px; background: var(--surface); margin-bottom: 14px; } .dropping .dropzone { border-color: var(--accent); background: var(--tint); }
+.convert { max-width: 940px; } .convert section { margin: 22px 0; } .bulk { flex-wrap: wrap; gap: 18px; margin: 8px 0; } .setting small { display: block; }
+.files li { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); } .files .grow { min-width: 0; } .files small { display: block; overflow-wrap: anywhere; } .files progress { width: 100%; height: 6px; }
+.chip { flex: none; min-width: 48px; text-align: center; font-size: 11px; font-weight: 600; padding: 3px 6px; border-radius: 5px; background: var(--tint); color: var(--accent); }
+.formats summary { padding: 6px 0; font-weight: 600; } .formats table { border-collapse: collapse; margin: 8px 0; } .formats th, .formats td { text-align: left; padding: 4px 24px 4px 0; border-bottom: 1px solid var(--line); }

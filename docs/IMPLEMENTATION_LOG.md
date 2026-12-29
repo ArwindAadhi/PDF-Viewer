@@ -3,9 +3,12 @@
 Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scripts/env.sh` (Git Bash) or `. .\scripts\env.ps1`.
 
 ## Next step
-Phase 5: conversion studio (Part 8 and 21 of the brief). Crate `conversion-core`, queue in `src-tauri`, screen `Convert`.
+Phase 6 (Parts 9 and 11 of the brief): protection dialog on top of `SaveOptions.protection`, document inspection, then OCR.
 
 ## Log
+- 2026-12-29: Phase 5. `conversion-core`, queue `convert.rs`, page layout `webprint.rs`, Conversion Studio screen. See
+  CONVERSION_ARCHITECTURE and FORMAT_SUPPORT_MATRIX. Tests need `scripts/get-libreoffice.ps1` and `scripts/make-samples.mjs`
+  once. Do not run the UI suites while the LibreOffice tests run: the PC is overloaded and checks time out.
 - 2026-12-29: Phase 4. `document-editor` writes a new PDF from the original plus the edits; `src-tauri/src/save.rs` checks
   it in the engine, then replaces files atomically. Save, save as, extract, split, merge, print (`print.rs`), forms, crop,
   decorations, contents, properties, signature pictures. UI suites `edit-a`, `edit-b`, `edit-c`.

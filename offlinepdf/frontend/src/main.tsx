@@ -3,6 +3,7 @@ import { App } from "./App";
 import "./styles.css";
 import "./reader/print";
 import "./reader/save";
+import "./convert/Convert";
 import { start } from "./start";
 import { get, openFile, timings } from "./store";
 
