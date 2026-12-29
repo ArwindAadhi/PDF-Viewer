@@ -12,6 +12,8 @@
 Checks per suite: edit-a 7, edit-b 11, edit-c 7, inspect 6, viewer-a 9, viewer-b 11, viewer-c 10, library 5, platform 9, convert 13, sign 5, web 3, xfa 4;
 phone 11 (the Windows app with a phone-sized window, real touch events and simulated answers of the Android functions).
 The Android package itself was checked for signature, content, 16 KB alignment and all engine functions, not started.
+On a Mac with macOS 15 at GitHub (`mac-build-2`): PASS for signature of the package, 8 of 8 PDFs opened (one through Finder's way),
+pages drawn (also seen in two screenshots), and 31 unit tests. The first run (`mac-build-1`) had failed: no PDF opened, see DEFECT_REGISTER.
 The interface in WebKit, the browser engine of Macs (`webkit.mjs`): 4 of 4, with the Windows app answering in the background.
 The suites drive the real app with its own data folder. Most use the faster `quick` build of the same code; the installer test
 uses the shipped program. Correction: an earlier report named 78 app checks when there were 72.
@@ -21,7 +23,7 @@ uses the shipped program. Correction: an earlier report named 78 app checks when
 |---|---|
 | BLOCKED: printing on paper | no printer here |
 | BLOCKED: the Android package on a phone | no phone connected; an emulator needs virtualization, which is off |
-| macOS: FAIL in the first run (`mac-build-1`), fixed version not run | the app was built and started, but the PDF engine refused to load, see DEFECT_REGISTER |
+| macOS beyond opening and drawing | only what `mac.yml` checks was run, see below |
 | Smart cards, the real Windows certificate store, Adobe Reader, official XFA forms | not available, or the owner's own |
 | Network physically cut | would have stopped other programs; connections were watched instead |
 | Real documents of the owner | only made-up files were used, so unusual real files may show new problems |

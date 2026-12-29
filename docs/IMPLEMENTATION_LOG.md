@@ -3,9 +3,10 @@
 Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scripts/env.sh` (Git Bash) or `. .\scripts\env.ps1`.
 
 ## Next step
-Release candidate 1.0.0-rc.2. Open: the Android package on a real phone, the Mac version, and RELEASE_CHECKLIST.md.
+Release candidate 1.0.0-rc.2. Open: the Android package on a real phone, more of the Mac version, and RELEASE_CHECKLIST.md.
 
 ## Log
+- 2026-12-29: Second Mac run (`mac-build-2`, 5 minutes) passed: 8 PDFs opened and drawn, 31 unit tests.
 - 2026-12-29: First Mac run on GitHub (`mac-build-1`, 4 minutes): app and dmg built, app started, no PDF opened. Cause:
   `FPDF_RenderPage` exists only in the Windows library, and the loader wants every function. The same fault was in the first
   Android package. Fixed; `scripts/check-engine.py` now checks each library while building. New suite `webkit.mjs`.

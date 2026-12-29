@@ -16,7 +16,7 @@ The full brief is MASTER_PROMPT.md. Order and details of the work: IMPLEMENTATIO
 | 10 Installer, licences, security, report | done as release candidate | 70eb2fb |
 | After 10: fast web view, certificate signing, XFA forms | done | cda6c9b, ff25525, f5419ab |
 | After 10: Android | package built; not tried on a phone | 93adc8b |
-| After 10: Mac | built on GitHub; opening PDFs fixed afterwards, to be run again | 281b70d |
+| After 10: Mac | built and passed on GitHub (`mac-build-2`) | 281b70d |
 
 ## Possible next steps
 Try the Android package on a phone; try real documents; print on paper; decide about a signing certificate for the installer; replace the old Flutter app in `main`.

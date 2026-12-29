@@ -38,5 +38,5 @@ BLOCKED: could not be tested here. Conversions: FORMAT_SUPPORT_MATRIX. PDF extra
 | Android | Open, share, save to the phone, read, search, notes, page editing, touch | PARTIAL: package built and signed; its screens pass 11 checks in the Windows app with touch and a phone-sized window, with the phone's own functions simulated |
 | | On a real phone | BLOCKED: no phone connected, no emulator possible here |
 | | Conversion, text recognition, certificate signing, checking signatures, XFA, fast web view | NOT IMPLEMENTED on the phone and not shown there |
-| macOS | | PARTIAL: builds and starts on a Mac at GitHub, but that first build could not open PDFs. The cause is fixed; the fixed version has not run on a Mac yet. The interface passes 4 checks in WebKit |
+| macOS | | PARTIAL: on a Mac at GitHub it opened 8 test PDFs, one of them the way Finder does, and drew their pages. Editing, saving, printing and conversion were not tried on a Mac |
 | iPhone | | NOT IMPLEMENTED; see ARCHITECTURE |

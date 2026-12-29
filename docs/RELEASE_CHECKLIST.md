@@ -12,7 +12,7 @@
 | Checksum beside the installer | done, `release/SHA256SUMS.txt` |
 | Sign the installer | open: needs a paid certificate; until then SmartScreen warns |
 | `scripts/android-build.sh`, copy to `release/` | done; try it on a phone: open |
-| Mac: start `mac.yml` with a tag `mac-build-*` | first run took 4 minutes and failed at opening a PDF; run again with the fix. Costs Actions allowance; check the use first |
+| Mac: start `mac.yml` with a tag `mac-build-*` | done with `mac-build-2`, passed, 5 minutes. Costs Actions allowance; check the use first |
 | Print on paper, read real documents | open, for the owner |
 | Push `rust-rebuild` | approved by the owner on 2026-12-29 |
 | Merge into `main`, publish | open, only when the owner asks |
