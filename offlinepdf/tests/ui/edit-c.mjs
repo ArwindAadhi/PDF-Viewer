@@ -34,8 +34,8 @@ await check("clear a form, undo, clear again and save", async () => {
   first = true; await a.open(formPdf(p("form.pdf"))); await a.painted(); await page.waitForFunction(() => { const s = window.offlinepdf.state(); return s.tabs.find((t) => t.id === s.active).form === 1; }); await page.keyboard.press("v"); await more("Clear form fields"); await settle(); eq((await st()).form, { agree: "", name: "", size: "" }); await page.locator(".viewport").focus(); await page.keyboard.press("Control+z"); await settle(); eq((await st()).form, {}); await more("Clear form fields"); await settle(); await save();
   const t = await tab(), f = Object.fromEntries((await a.invoke("page_meta", { doc: t.id, uid: t.state.pages[0].uid })).annots.map((x) => [x.field.name, x.field])); eq([f.name.value, f.agree.checked, f.size.value], ["", false, ""]);
 });
-await check("an XFA form says that it cannot be filled in", async () => {
+await check("a damaged XFA form says so", async () => {
   const xdp = '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><template xmlns="http://www.xfa.org/schema/xfa-template/3.0/"/></xdp:xdp>';
-  await a.open(writePdf(p("xfa.pdf"), ["<< /Type /Catalog /Pages 2 0 R /NeedsRendering true /AcroForm << /Fields [] /XFA 4 0 R >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] >>", `<< /Length ${xdp.length} >>\nstream\n${xdp}\nendstream`])); await page.getByText("This is an XFA form").waitFor();
+  await a.open(writePdf(p("xfa.pdf"), ["<< /Type /Catalog /Pages 2 0 R /NeedsRendering true /AcroForm << /Fields [] /XFA 4 0 R >> >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] >>", `<< /Length ${xdp.length} >>\nstream\n${xdp}\nendstream`])); await page.getByRole("button", { name: "Fill in the form…" }).click(); await page.getByRole("alert").filter({ hasText: /damaged|does not keep its data/ }).waitFor(); await page.getByRole("button", { name: "Close the form" }).click(); await page.locator(".xfa").waitFor({ state: "detached" });
 });
 finish(a); await a.close();

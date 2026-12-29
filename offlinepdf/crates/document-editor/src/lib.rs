@@ -5,6 +5,7 @@ mod shrink;
 pub use shrink::Shrink;
 pub mod sign;
 pub mod text;
+pub mod xfa;
 
 use document_core::edit::{Decor, EditState, OutlineNode, PageRef, Uid};
 use lopdf::{dictionary, Dictionary, Document, LoadOptions, Object, ObjectId, Stream};

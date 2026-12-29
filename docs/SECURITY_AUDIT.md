@@ -8,7 +8,7 @@ Own review of the code with automated checks; not an outside audit.
 | Network | no network library in the app; no endpoint beyond this PC in 264 looks at 60 processes during reading, editing, converting and recognition | `scripts/netwatch.ps1`. The network was not physically cut |
 | Damaged PDFs | 20,357 randomly damaged files, no crash, slowest 53 ms | `cargo run --example damage` in `pdf-engine`. Small files; not a substitute for long fuzzing |
 | Programs started | only Explorer, and LibreOffice and Tesseract if the user has them; fixed arguments, no shell, time limits, ended with the app | `commands.rs`, `office.rs`, `tesseract.rs` |
-| Scripts in documents | never run; PDF launch actions are only counted; HTML layout has scripts and loading blocked | tests in `inspect.mjs`, `convert.mjs` |
+| Scripts in documents | never run, except in XFA forms, where they run in a process without access to files, network or programs (`xfa-form`); PDF launch actions are only counted; HTML layout has scripts and loading blocked | tests in `inspect.mjs`, `convert.mjs` |
 | Links | only http, https and mailto, after a question | `open_link` |
 | Commands | accepted from the main window only; content policy without remote sources | test in `convert.mjs` |
 | Paths from files | attachment names are cleaned; picture keys must be 32 hex digits; zipped parts are never unpacked to disk by name | `pdf-inspect`, `edit.rs` |

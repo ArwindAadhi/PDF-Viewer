@@ -3234,6 +3234,7 @@ dependencies = [
  "trash",
  "webview2-com",
  "windows",
+ "xfa-form",
  "zeroize",
 ]
 
@@ -6089,6 +6090,17 @@ dependencies = [
  "libc",
  "once_cell",
  "pkg-config",
+]
+
+[[package]]
+name = "xfa-form"
+version = "1.0.0-rc.1"
+dependencies = [
+ "document-editor",
+ "libloading 0.8.9",
+ "serde",
+ "serde_json",
+ "windows",
 ]
 
 [[package]]

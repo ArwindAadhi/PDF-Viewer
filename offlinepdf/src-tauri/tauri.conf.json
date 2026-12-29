@@ -26,7 +26,9 @@
     ],
     "resources": {
       "native/pdfium.dll": "pdfium.dll",
-      "native/qpdf/*": "qpdf/"
+      "native/qpdf/*": "qpdf/",
+      "native/forms/pdfium.dll": "forms/pdfium.dll",
+      "../third-party/pdfium-xfa/rust-library.html": "forms/rust-library.html"
     },
     "publisher": "OfflinePDF",
     "shortDescription": "Offline document viewer, editor and converter",

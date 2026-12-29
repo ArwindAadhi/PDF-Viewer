@@ -12,6 +12,7 @@ mod save;
 mod sign;
 mod state;
 mod webprint;
+mod xfa;
 use state::{lock, App};
 use std::path::{Path, PathBuf};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
@@ -52,6 +53,10 @@ fn only_main(
 }
 
 fn main() {
+    // The app starts itself this way, without any rights, to run one XFA form.
+    if std::env::args().nth(1).as_deref() == Some("--xfa-form") {
+        return xfa_form::host::run();
+    }
     let started = std::time::Instant::now();
     // Most commands wait for the disk or the engine, so there are more threads for them than processor cores.
     let commands = tokio::runtime::Builder::new_multi_thread()
@@ -88,6 +93,7 @@ fn main() {
         })
         .register_uri_scheme_protocol("print", |_, req| webprint::serve(req.uri().path()))
         .manage(convert::Queue::default())
+        .manage(xfa::Forms::default())
         .on_window_event(|w, e| {
             // A hidden window for page layout must not keep the app alive.
             if w.label() == "main" && matches!(e, tauri::WindowEvent::Destroyed) {
@@ -238,6 +244,12 @@ fn main() {
             inspect::smaller_copy,
             inspect::fast_copy,
             sign::certificates,
+            xfa::xfa_open,
+            xfa::xfa_event,
+            xfa::xfa_page,
+            xfa::xfa_changed,
+            xfa::xfa_save,
+            xfa::xfa_close,
             sign::create_certificate,
             sign::signature_fields,
             sign::sign_document,

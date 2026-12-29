@@ -32,7 +32,7 @@ The encrypted file was not timed: the script used the wrong password. It is cove
 | Interrupt a render | Yes, resumable (`IFSDK_PAUSE`) | Cancel through a cookie |
 | Threads | One at a time per process | Per-context locking |
 | Annotations, AcroForm drawing | Yes | Yes |
-| XFA forms | Not in the build used | No |
+| XFA forms | A second build with V8, used only for these forms in a locked-in process, see ADVANCED_PDF | Yes |
 | Windows DLL | 7.2 MB, already in the project | Must be built or taken from a wrapper |
 | macOS, Android, iOS | Used by Chromium on macOS and Android; iOS builds exist from third parties. Not tested here | Supported by the vendor. Not tested here |
 

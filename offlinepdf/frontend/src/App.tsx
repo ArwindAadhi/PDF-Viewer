@@ -1,3 +1,4 @@
+import { XfaView } from "./reader/XfaView";
 import { Component, useEffect, type ReactNode } from "react";
 import { Clock, FileText, FolderOpen, Home as HomeIcon, Plus, Settings as Cog, Star, Tags, Wand2, X } from "lucide-react";
 import { onKey, openDialog } from "./commands";
@@ -94,7 +95,7 @@ function Main() {
 }
 
 export function App() {
-  const { ready, active, chrome, tabs, toasts, ui, blocking } = useStore((s) => s);
+  const { ready, active, chrome, tabs, toasts, ui, blocking, xfa } = useStore((s) => s), form = tabs.find((t) => t.id === xfa);
   const tab = tabs.find((t) => t.id === active);
   useEffect(() => {
     window.addEventListener("keydown", onKey);
@@ -118,6 +119,7 @@ export function App() {
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className={`toast ${t.bad ? "bad" : ""}`}><span>{t.text}</span>{t.action && <button className="btn small" onClick={() => (dismiss(t.id), t.action!.run())}>{t.action.label}</button>}<button className="btn icon small" aria-label="Dismiss" onClick={() => dismiss(t.id)}><X size={14} /></button></div>)}
       </div>
+      {form && <Guard key={`xfa${form.id}`}><XfaView tab={form} /></Guard>}
       <Dialogs />
       {blocking && <div className="veil" role="alertdialog" aria-busy="true" aria-label={blocking}><div className="modal"><p>{blocking}</p></div></div>}
       <div className="dropveil" aria-hidden>Drop files to open them</div>

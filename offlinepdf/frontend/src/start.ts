@@ -47,6 +47,7 @@ export async function start() {
   await w.onCloseRequested(async (e) => {
     e.preventDefault();
     if (hooks.busy() && !(await confirm("Stop the conversions?", "Files are still being converted. Closing OfflinePDF stops them; finished files stay.", "Stop and close"))) return;
+    if (!(await hooks.leaveForm())) return;
     const dirty = get().tabs.filter((t) => t.state.dirty).map((t) => t.id);
     await Promise.all(get().tabs.map((t) => flushView(t.id)));
     // Only unsaved documents are closed one by one; the rest reopen next time.

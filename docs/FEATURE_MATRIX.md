@@ -20,7 +20,7 @@ BLOCKED: could not be tested here. Conversions: FORMAT_SUPPORT_MATRIX. PDF extra
 | | Header, footer, page numbers, watermark, background | PASS |
 | | Edit contents and document properties | PASS |
 | Forms | Fill in, clear, save | PASS; form scripts are not run |
-| | XFA-only forms | NOT IMPLEMENTED; the app says so |
+| | XFA forms | PASS for filling in, calculations, added rows, saving and reopening with synthetic forms and PDFium samples; official forms and Adobe Reader NOT TESTED. Sending and printing from the form do nothing |
 | Signatures | Draw, import, place, reuse a picture of a signature | PASS |
 | | Check digital signatures | PASS; without the internet, so withdrawn certificates are not noticed |
 | | Sign with a certificate | PASS with synthetic certificates; smart cards, USB tokens, the real Windows store and Adobe Reader NOT TESTED |

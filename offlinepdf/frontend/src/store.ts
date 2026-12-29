@@ -10,12 +10,12 @@ export interface State {
   ready: boolean; version: string; screen: Screen; tabs: Tab[]; active: number | null; split: number | null; syncScroll: boolean;
   ui: UiSettings; recents: DocRow[]; closed: { path: string; name: string }[]; toasts: { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }[];
   dialogs: Dialog[]; chrome: "full" | "reading" | "present"; searchOpen: boolean; tool: Tool; styles: Record<string, ToolStyle>; editPages: boolean; annotBar: boolean;
-  selected: string | null; image: { key: string; w: number; h: number } | null; libraryRev: number; busy: string | null; blocking: string | null; diagnostics: boolean;
+  selected: string | null; image: { key: string; w: number; h: number } | null; libraryRev: number; busy: string | null; blocking: string | null; /** document whose XFA form is open */ xfa: number | null; diagnostics: boolean;
 }
 const style = (color: string, width = 2, opacity = 1, size = 12): ToolStyle => ({ color, width, opacity, size, fill: null });
 let state: State = {
   ready: false, version: "", screen: "home", tabs: [], active: null, split: null, syncScroll: false, recents: [], closed: [], toasts: [], dialogs: [],
-  chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, blocking: null, diagnostics: false,
+  chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, blocking: null, xfa: null, diagnostics: false,
   ui: { theme: "system", paper: "normal", background: null, panel: true, panelTab: "pages", panelWidth: 256, memoryMb: 256, diskMb: 256, restoreTabs: true, defaultFit: "width", officeFolder: "", tesseractFolder: "", ocrLanguage: "" },
   styles: {
     highlight: style("#ffd84d", 1, 0.45), underline: style("#2e7d4f", 1.2), strikeout: style("#c8372d", 1.2), ink: style("#1f4fa3", 2), marker: style("#ffd84d", 12, 0.4),
@@ -186,7 +186,7 @@ export function saveTabs() {
 }
 
 /** Set by the save feature; returns false if the document is still unsaved. */
-export const hooks: { save: (id: number, as?: boolean) => Promise<boolean>; print: (id: number) => void; busy: () => boolean } = { save: async () => false, print: () => undefined, busy: () => false };
+export const hooks: { save: (id: number, as?: boolean) => Promise<boolean>; print: (id: number) => void; busy: () => boolean; /** false if the open XFA form is not to be left */ leaveForm: () => Promise<boolean> } = { save: async () => false, print: () => undefined, busy: () => false, leaveForm: async () => true };
 
 export async function closeTab(id: number): Promise<boolean> {
   const t = tabOf(id);

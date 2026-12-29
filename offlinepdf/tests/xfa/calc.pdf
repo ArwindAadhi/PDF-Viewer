@@ -1,0 +1,34 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /NeedsRendering true /AcroForm << /Fields [] /XFA 4 0 R >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> >>
+endobj
+4 0 obj
+<< /Length 2812 >>
+stream
+<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"><template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1" layout="tb" locale="en_US">
+<pageSet><pageArea name="Page1" id="Page1"><contentArea x="0pt" y="0pt" w="400pt" h="300pt"/><medium stock="custom" short="300pt" long="400pt" orientation="landscape"/></pageArea></pageSet>
+<subform name="Top" w="400pt" h="110pt"><field name="A" x="40pt" y="30pt" w="80pt" h="22pt"><ui><numericEdit/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border><value><integer/></value></field><field name="B" x="140pt" y="30pt" w="80pt" h="22pt"><ui><numericEdit/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border><value><integer/></value></field><field name="Sum" x="240pt" y="30pt" w="80pt" h="22pt"><ui><numericEdit/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border><value><integer/></value><calculate override="disabled"><script contentType="application/x-javascript">A.rawValue + B.rawValue</script></calculate></field>
+<field name="Clear" x="40pt" y="70pt" w="90pt" h="22pt"><ui><button/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border><caption><value><text>Clear</text></value></caption><event activity="click"><script contentType="application/x-javascript">if (xfa.host.messageBox("Clear the numbers?", "Form", 2, 2) == 4) { A.rawValue = null; B.rawValue = null; }</script></event></field><field name="Add" x="140pt" y="70pt" w="90pt" h="22pt"><ui><button/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border><caption><value><text>Add a row</text></value></caption><event activity="click"><script contentType="application/x-javascript">_Row.addInstance(1);</script></event></field>
+<field name="Agree" x="240pt" y="70pt" w="80pt" h="22pt"><ui><checkButton><border><edge/></border></checkButton></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border><items><text>yes</text><text>no</text></items><value><text>no</text></value></field></subform>
+<subform name="Row" w="400pt" h="30pt"><occur min="1" max="50"/><field name="Item" x="40pt" y="4pt" w="150pt" h="22pt"><ui><textEdit/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border></field><field name="Note" x="200pt" y="4pt" w="150pt" h="22pt"><ui><textEdit/></ui><font typeface="Arial" size="11pt"/><border><edge thickness="0.5pt"/></border></field></subform>
+</subform></template><config xmlns="http://www.xfa.org/schema/xci/3.0/"><present><pdf><interactive>1</interactive></pdf></present><acrobat><acrobat7><dynamicRender>required</dynamicRender></acrobat7></acrobat></config><xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/"><xfa:data/></xfa:datasets></xdp:xdp>
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000009 00000 n 
+0000000117 00000 n 
+0000000174 00000 n 
+0000000262 00000 n 
+trailer
+<< /Size 5 /Root 1 0 R >>
+startxref
+3126
+%%EOF

@@ -16,6 +16,7 @@ document-editor = { path = "../crates/document-editor" }
 conversion-core = { path = "../crates/conversion-core" }
 ocr-core = { path = "../crates/ocr-core" }
 pdf-inspect = { path = "../crates/pdf-inspect" }
+xfa-form = { path = "../crates/xfa-form" }
 pdf-sign = { path = "../crates/pdf-sign" }
 zeroize = { version = "1", features = ["serde"] }
 getrandom = "0.3"
