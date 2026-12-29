@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{ipc::Channel, State};
+use tauri::{ipc::Channel, AppHandle, Manager, State};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,7 +83,16 @@ pub fn open_document(app: State<App>, path: String, password: Option<String>) ->
             message: d.id.to_string(),
         });
     }
-    let source = app.open_source(&path, password.as_deref())?;
+    let early = lock(&app.early).take();
+    let source = match early {
+        Some((p, s)) if p == path && s.stamp == facts.stamp() && password.is_none() => s,
+        other => {
+            if let Some((_, s)) = other {
+                app.engine()?.close(s.engine);
+            }
+            app.open_source(&path, password.as_deref())?
+        }
+    };
     let encrypted = password.is_some();
     let row = app.store.upsert(&facts)?;
     app.store.mark_opened(row.id, source.count)?;
@@ -141,8 +150,20 @@ pub struct PageMeta {
     links: Vec<pdf_engine::Link>,
     annots: Vec<pdf_engine::AnnotInfo>,
 }
-#[tauri::command(async)]
-pub fn page_meta(app: State<App>, doc: u32, uid: u32) -> Res<PageMeta> {
+/// For what is asked once per page: many of these may wait for the engine, which must not keep other commands waiting.
+async fn aside<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&App) -> Res<T> + Send + 'static,
+) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(move || f(&app.state::<App>()))
+        .await
+        .map_err(|e| AppError::from(e.to_string()))?
+}
+#[tauri::command]
+pub async fn page_meta(app: AppHandle, doc: u32, uid: u32) -> Res<PageMeta> {
+    aside(app, move |a| meta_of(a, doc, uid)).await
+}
+fn meta_of(app: &App, doc: u32, uid: u32) -> Res<PageMeta> {
     let (d, e) = (app.doc(doc)?, app.engine()?);
     let p = d.page(uid)?;
     let geom = d.geometry(&e, &p)?;
@@ -181,8 +202,11 @@ pub struct TextView {
     /// l, b, r, t for every character
     boxes: Vec<f32>,
 }
-#[tauri::command(async)]
-pub fn page_text(app: State<App>, doc: u32, uid: u32) -> Res<TextView> {
+#[tauri::command]
+pub async fn page_text(app: AppHandle, doc: u32, uid: u32) -> Res<TextView> {
+    aside(app, move |a| text_of(a, doc, uid)).await
+}
+fn text_of(app: &App, doc: u32, uid: u32) -> Res<TextView> {
     let d = app.doc(doc)?;
     let p = d.page(uid)?;
     let Some(src) = p.src else {
@@ -374,6 +398,10 @@ pub fn search_document(
 
 #[tauri::command(async)]
 pub fn save_reading(app: State<App>, doc: u32, page: u32, view: Value) -> Res<()> {
+    let w = app.last_width.swap(0, Ordering::Relaxed);
+    if w > 0 {
+        app.store.set_setting("lastWidth", &w.into())?;
+    }
     Ok(app.store.set_reading(app.doc(doc)?.db, page, &view)?)
 }
 

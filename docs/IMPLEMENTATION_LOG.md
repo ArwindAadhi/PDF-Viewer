@@ -3,13 +3,14 @@
 Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scripts/env.sh` (Git Bash) or `. .\scripts\env.ps1`.
 
 ## Next step
-Phase 6 (Parts 9 and 11 of the brief): protection dialog on top of `SaveOptions.protection`, document inspection, (OCR is done). Then signatures, comparison, duplicate pages, file size.
+Phase 9: offline proof, Windows checks (long paths, read-only, removable), CROSS_PLATFORM feasibility in ARCHITECTURE.md.
+Then phase 10: NSIS installer, licences, security audit, remaining documents of Part 24, final report.
 
 ## Log
+- 2026-12-29: Phase 8 done, see PERFORMANCE_BENCHMARKS. Leak and starved commands fixed. `tests/ui/bench.mjs start|open|use`.
+  Run the library suite on its own: next to the others it overloads the PC and time-based checks fail.
 - 2026-12-29: Phase 7 done: filters by folder, extension and target format; files moved by other programs keep their entry;
   missing files can be found by hand; restore of backups; paging for long lists. Suite `tests/ui/library.mjs`.
-  EXACT NEXT STEP: phase 8, `tests/ui/bench.mjs` (start with a file, cold and warm opening of the ten kinds of files,
-  percentiles, memory, CPU), then speed up what misses 200 ms.
 - 2026-12-29: Phase 6, second part, engine side only: `pdf-inspect` (fonts, attachments, structure, PDF/A basic checks,
   signatures), `document-core/compare.rs`, `document-editor/shrink.rs`, commands in `src-tauri/src/inspect.rs`.
   Crafted name trees that point at themselves could hang reading and saving; both fixed with tests.

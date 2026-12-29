@@ -32,3 +32,8 @@ Status is for the new app. "Open" means not yet covered by a test.
 | 21 | A crafted name tree that points at itself could hang inspecting and saving | Fixed, two Rust tests |
 | 22 | Deleting repeated pages crashed the window while its dialog closed | Fixed, UI test |
 | 23 | Marks in the comparison lay beside the changed words | Fixed, UI test checks the position |
+| 24 | Every page picture stayed in memory of the web view's main process (1.6 GB after five rounds of scrolling) | Fixed: pictures are decoded directly instead of through a blob; UI test |
+| 25 | After fast scrolling through complex pages no command was answered for seconds, so documents did not close | Fixed: page details have their own threads and are skipped for pages that fly past; UI test |
+| 26 | The first picture of a large scan could be an empty sheet, which also made its measured time too good | Fixed, Rust test |
+| 27 | Edits sent in quick succession could in principle arrive in another order | Fixed: they are sent one after the other; found by reading, never seen happening |
+| 28 | Adding 3000 files took 21 s | Fixed: index and parallel reading, 4 to 9 s alone |

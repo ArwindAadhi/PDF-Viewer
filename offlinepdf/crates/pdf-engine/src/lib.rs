@@ -154,6 +154,7 @@ impl RenderSpec {
 }
 
 /// 24-bit BGR rows, top-down, each padded to 4 bytes (the pixel layout of a BMP file).
+#[derive(Clone)]
 pub struct Bitmap {
     pub width: u32,
     pub height: u32,
@@ -292,13 +293,13 @@ struct PauseState<'a> {
     queue: &'a Queue,
     prio: u8,
     may_yield: bool,
-    deadline: Option<Instant>,
+    deadline: std::cell::Cell<Option<Instant>>,
 }
 unsafe extern "C" fn need_pause(p: *mut Pause) -> i32 {
     let s = &*((*p).user as *const PauseState);
     (s.cancel.load(Ordering::Relaxed)
         || (s.may_yield && s.queue.top() < s.prio)
-        || s.deadline.is_some_and(|d| Instant::now() >= d)) as i32
+        || s.deadline.get().is_some_and(|d| Instant::now() >= d)) as i32
 }
 
 impl Ctx {
@@ -545,7 +546,7 @@ impl Ctx {
                 queue: &queue,
                 prio: c.current,
                 may_yield: c.depth < 2,
-                deadline: spec.budget.map(|b| started + b),
+                deadline: std::cell::Cell::new(spec.budget.map(|b| started + b)),
             };
             let mut pause = Pause {
                 version: 1,
@@ -564,9 +565,15 @@ impl Ctx {
                     outcome = Err(PdfError::Cancelled);
                     break;
                 }
-                if state.deadline.is_some_and(|d| Instant::now() >= d) {
-                    outcome = Ok(false);
-                    break;
+                if state.deadline.get().is_some_and(|d| Instant::now() >= d) {
+                    if data.iter().any(|v| *v != 0xFF) {
+                        outcome = Ok(false);
+                        break;
+                    }
+                    // An empty sheet is no preview, so drawing goes on until there is something to see.
+                    state
+                        .deadline
+                        .set(Some(Instant::now() + Duration::from_millis(25)));
                 }
                 c.run_urgent();
                 status = unsafe { (c.api.FPDF_RenderPage_Continue)(page, &mut pause) };

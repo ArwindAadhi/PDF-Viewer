@@ -11,6 +11,9 @@ import { metas, texts } from "./cache";
 const MAX_AREA = 9_000_000;
 const PREVIEW_MS = 70;
 
+export function free(c: HTMLCanvasElement | null) {
+  if (c) c.width = c.height = 0;
+}
 function put(c: HTMLCanvasElement | null, p: Picture) {
   if (!c) return p.bitmap.close();
   c.width = p.bitmap.width;
@@ -93,9 +96,15 @@ export const Page = memo(function Page({ tab, page, index, x, y, w, h, visible, 
 
   useEffect(() => {
     let on = true;
-    metas.get(doc, page.uid, page.key).then((m) => on && setMeta(m)).catch(() => undefined);
-    return () => void (on = false);
-  }, [doc, page.uid, page.key]);
+    // Pages that only fly past while scrolling need no links and fields.
+    const t = setTimeout(() => metas.get(doc, page.uid, page.key).then((m) => on && setMeta(m)).catch(() => undefined), visible ? 40 : 250);
+    return () => (clearTimeout(t), void (on = false));
+  }, [doc, page.uid, page.key, visible]);
+  // Graphics memory is given back at once, not when the browser next tidies up.
+  useEffect(() => {
+    const all = [canvas.current, tile.current];
+    return () => all.forEach(free);
+  }, []);
   const hits = useMemo(() => tab.search?.hits.map((x, i) => ({ ...x, i })).filter((x) => x.uid === page.uid) ?? [], [tab.search?.hits, page.uid]);
   const sel = selRange(tab, index);
   const wantText = hits.length > 0 || sel !== null || (visible && active);

@@ -139,16 +139,23 @@ export function applyState(s: DocState) {
   patchTab(s.id, { state: same ? { ...s, pages: t.state.pages } : s, picked: t.picked.filter((u) => alive.has(u)), view: { ...t.view, page } });
   if (moved && t.marks.length) void call<Tab["marks"]>("bookmarks", { doc: s.id }).then((marks) => patchTab(s.id, { marks })).catch(() => undefined);
 }
+/** Changes are sent one after the other; calls running at the same time could overtake each other. */
+let queue: Promise<unknown> = Promise.resolve();
+export function change(cmd: string, args: Record<string, unknown>): Promise<DocState> {
+  const r = queue.then(() => call<DocState>(cmd, args));
+  queue = r.catch(() => undefined);
+  return r;
+}
 export async function edit(doc: number, op: Record<string, unknown>) {
   try {
-    applyState(await call<DocState>("edit", { doc, op }));
+    applyState(await change("edit", { doc, op }));
     return true;
   } catch (e) {
     fail(e);
     return false;
   }
 }
-export const undo = (doc: number, redo = false) => call<DocState>("undo", { doc, redo }).then(applyState).catch(fail);
+export const undo = (doc: number, redo = false) => change("undo", { doc, redo }).then(applyState).catch(fail);
 
 const saveTimers = new Map<number, number>();
 export function setView(id: number, p: Partial<View>) {

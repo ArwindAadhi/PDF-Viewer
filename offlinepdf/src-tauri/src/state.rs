@@ -310,7 +310,7 @@ pub struct App {
     pub data: PathBuf,
     pub docs: Mutex<HashMap<u32, Arc<OpenDoc>>>,
     pub mem: MemCache,
-    pub previews: DiskCache,
+    pub previews: Arc<DiskCache>,
     pub thumbs: DiskCache,
     pub cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     pub next: AtomicU32,
@@ -318,6 +318,11 @@ pub struct App {
     /// files from the command line or a second launch, until the interface collects them
     pub pending: Mutex<Vec<String>>,
     pub renders: AtomicU64,
+    /// the file the app was started with, opened before the interface asks for it
+    pub early: Mutex<Option<(PathBuf, Arc<Source>)>>,
+    pub early_pic: Mutex<Option<(DocId, u32, pdf_engine::Bitmap)>>,
+    /// width of the last first picture of a page, a good guess for the next start
+    pub last_width: AtomicU32,
 }
 
 impl App {
@@ -345,6 +350,49 @@ impl App {
             code: "closed",
             message: "That document is no longer open.".into(),
         })
+    }
+    /// While the window is still loading, opens the file the app was started with and draws the page it will show.
+    pub fn open_early(&self) {
+        let Some(path) = lock(&self.pending).first().map(PathBuf::from) else {
+            return;
+        };
+        let Ok(path) = files::canonical(&path) else {
+            return;
+        };
+        let mut early = lock(&self.early);
+        let Ok(source) = self.open_source(&path, None) else {
+            return;
+        };
+        let page = self
+            .store
+            .by_path(&path.to_string_lossy())
+            .ok()
+            .flatten()
+            .map_or(0, |r| {
+                (r.page.max(0) as u32).min(source.count.saturating_sub(1))
+            });
+        let [w, h] = lock(&source.sizes)[page as usize];
+        let engine = source.engine;
+        // The picture is locked before the document becomes available, so a request for it waits instead of drawing again.
+        let mut pic = lock(&self.early_pic);
+        *early = Some((path, source));
+        drop(early);
+        let width = self
+            .store
+            .setting("lastWidth")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(980)
+            .clamp(200, 4000) as f32;
+        let height = (width * h / w).clamp(1.0, 6000.0);
+        let spec = pdf_engine::RenderSpec {
+            budget: Some(std::time::Duration::from_millis(150)),
+            ..pdf_engine::RenderSpec::new(page, width.round() as u32, height.round() as u32)
+        };
+        if let Ok(e) = self.engine() {
+            if let Ok(b) = e.render(engine, spec, prio::PREVIEW, Arc::default()) {
+                *pic = Some((engine, page, b));
+            }
+        }
     }
     /// Opens a PDF as a page source. Sizes beyond the first pages are estimated until `load_sizes`.
     pub fn open_source(&self, path: &Path, password: Option<&str>) -> Res<Arc<Source>> {

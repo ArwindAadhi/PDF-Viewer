@@ -230,3 +230,25 @@ fn rewritten_copy_can_drop_or_keep_the_password() {
     );
     assert!(e.open_bytes(kept, Some("offline123")).is_ok());
 }
+
+#[test]
+fn a_preview_is_never_an_empty_sheet() {
+    let e = engine();
+    for f in ["16_scanned_300dpi.pdf", "14_complex_vector.pdf"] {
+        let (id, _) = e.open_file(&fx(f), None).unwrap();
+        let s = RenderSpec {
+            budget: Some(Duration::from_millis(1)),
+            ..RenderSpec::new(0, 969, 1371)
+        };
+        let t = Instant::now();
+        let b = e.render(id, s, prio::PREVIEW, no()).unwrap();
+        assert!(b.data.iter().any(|v| *v != 0xFF), "{f}");
+        // Looking for content must not cost more than drawing.
+        assert!(
+            t.elapsed() < Duration::from_secs(3),
+            "{f}: {:?}",
+            t.elapsed()
+        );
+        e.close_wait(id);
+    }
+}

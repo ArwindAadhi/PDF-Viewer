@@ -1,3 +1,4 @@
+import { free } from "./Page";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { call, fetchPage } from "../api";
@@ -49,6 +50,10 @@ function Thumb({ doc, page, w, h }: { doc: number; page: PageView; w: number; h:
     }).catch(() => undefined), 60);
     return () => (clearTimeout(t), stop.abort());
   }, [doc, page.uid, page.key, w, h, page.blank]);
+  useEffect(() => {
+    const x = c.current;
+    return () => free(x);
+  }, []);
   return <canvas ref={c} style={{ width: w, height: h }} />;
 }
 

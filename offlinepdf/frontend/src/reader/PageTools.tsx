@@ -1,8 +1,8 @@
 import { ChevronDown, Copy, RotateCcw, RotateCw, Trash2 } from "lucide-react";
 import { open as pick } from "@tauri-apps/plugin-dialog";
-import { call, errorOf } from "../api";
-import { applyState, ask, edit, fail, patchTab } from "../store";
-import type { Decor, DocState, Tab } from "../types";
+import { errorOf } from "../api";
+import { applyState, ask, change, edit, fail, patchTab } from "../store";
+import type { Decor, Tab } from "../types";
 import { Btn, Item, Menu } from "../ui/bits";
 import { menuExtras } from "./extras";
 
@@ -31,7 +31,7 @@ export function PageTools({ tab }: { tab: Tab }) {
     let password: string | null = null;
     for (;;) {
       try {
-        return applyState(await call<DocState>("insert_pdf", { doc: tab.id, at, path, password, range }));
+        return applyState(await change("insert_pdf", { doc: tab.id, at, path, password, range }));
       } catch (e) {
         if (errorOf(e).code !== "password") return fail(e);
         const next: string | null = await ask<string>("password", { name: path.split(/[\\/]/).pop(), wrong: password !== null });
@@ -62,7 +62,7 @@ export function PageTools({ tab }: { tab: Tab }) {
         <Item onClick={insert}>Insert pages from a PDF…</Item>
         <Item onClick={async () => {
           const m = await ask<{ margins: number[] | null; all: boolean }>("crop", { tab: tab.id, uid: picked[0], what });
-          if (m) call<DocState>("crop_margins", { doc: tab.id, pages: m.all ? tab.state.pages.map((p) => p.uid) : picked, margins: m.margins }).then(applyState).catch(fail);
+          if (m) change("crop_margins", { doc: tab.id, pages: m.all ? tab.state.pages.map((p) => p.uid) : picked, margins: m.margins }).then(applyState).catch(fail);
         }}>Crop {what}…</Item>
         <Item onClick={async () => {
           const d = await ask<{ decor: Decor | null }>("decor", { decor: tab.state.decor });

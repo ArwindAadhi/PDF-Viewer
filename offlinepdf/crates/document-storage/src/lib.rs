@@ -153,14 +153,23 @@ fn doc_row(r: &Row) -> rusqlite::Result<DocRow> {
     })
 }
 
-fn connect(path: &Path) -> Result<Connection> {
-    let mut c = Connection::open(path).map_err(e)?;
-    c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;").map_err(e)?;
+fn sound(c: &Connection) -> Result<()> {
     let ok: String = c
         .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
         .map_err(e)?;
     if ok != "ok" {
         return Err(format!("damaged: {ok}"));
+    }
+    Ok(())
+}
+fn connect(path: &Path) -> Result<Connection> {
+    let mut c = Connection::open(path).map_err(e)?;
+    c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;").map_err(e)?;
+    // Checking a large library takes long, so it is done after the start and only a finding is acted on at the next one.
+    let marker = path.with_extension("check");
+    if marker.exists() || std::fs::metadata(path).map_or(0, |m| m.len()) < 4 << 20 {
+        sound(&c)?;
+        let _ = std::fs::remove_file(marker);
     }
     let v: usize = c
         .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
@@ -199,6 +208,7 @@ impl Store {
             Err(m) if m.contains("locked") || m.contains("unable to open") => Err(m),
             Err(_) => {
                 let aside = path.with_extension(format!("damaged-{}.db", now()));
+                let _ = std::fs::remove_file(path.with_extension("check"));
                 std::fs::rename(path, &aside).map_err(e)?;
                 for s in ["-wal", "-shm"] {
                     let mut p = path.as_os_str().to_owned();
@@ -211,6 +221,15 @@ impl Store {
                     recovered_from: Some(aside),
                 })
             }
+        }
+    }
+    /// Looks for damage without holding up other work. A finding makes the next start check and replace the database.
+    pub fn check(&self) {
+        let r = Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(e)
+            .and_then(|c| sound(&c));
+        if r.is_err_and(|m| !m.contains("locked") && !m.contains("busy")) {
+            let _ = std::fs::write(self.path.with_extension("check"), "");
         }
     }
     fn db(&self) -> MutexGuard<'_, Connection> {
@@ -887,5 +906,31 @@ mod tests {
             .by_path("C:/second.pdf")
             .unwrap()
             .is_some());
+    }
+    #[test]
+    fn damage_in_a_large_library_is_found_after_the_start() {
+        let p = tmp("large");
+        let s = Store::open(&p).unwrap();
+        let d = s.upsert(&facts("C:/a.pdf")).unwrap();
+        let text: Vec<String> = (0..900)
+            .map(|i| (0..900).map(|j| format!("w{} ", i * j)).collect())
+            .collect();
+        s.index(d.id, "10-5", &text).unwrap();
+        s.check();
+        let marker = p.with_extension("check");
+        assert!(!marker.exists());
+        drop(s);
+        let mut b = std::fs::read(&p).unwrap();
+        assert!(b.len() > 4 << 20, "{}", b.len());
+        let n = b.len();
+        b[n / 2..n / 2 + 40_000].fill(0x5a);
+        std::fs::write(&p, b).unwrap();
+        let s = Store::open(&p).unwrap();
+        assert!(s.recovered_from.is_none());
+        s.check();
+        assert!(marker.exists());
+        drop(s);
+        let s = Store::open(&p).unwrap();
+        assert!(s.recovered_from.is_some() && !marker.exists());
     }
 }

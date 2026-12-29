@@ -124,6 +124,23 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
     let disk = (hide.is_empty() && crop.is_none() && !doc.encrypted)
         .then(|| format!("{}|{}|{content}", source.path.display(), source.stamp));
     if budget.is_some() {
+        // Drawn while the window was loading, see `App::open_early`.
+        let early = lock(&app.early_pic).take();
+        if let Some((e, i, b)) = early {
+            if (e, i) == (source.engine, p.index)
+                && hide.is_empty()
+                && crop.or(p.crop).is_none()
+                && p.rot == 0
+            {
+                let whole = b.complete && (b.width, b.height) == (w, h);
+                let bmp = b.to_bmp();
+                if whole {
+                    app.mem.put(key, Arc::new(bmp.clone()));
+                }
+                return Ok(reply(StatusCode::OK, "image/bmp", whole, "early", bmp));
+            }
+        }
+        app.last_width.store(w, Ordering::Relaxed);
         if let Some(j) = disk.as_ref().and_then(|k| app.previews.get(k)) {
             return Ok(reply(StatusCode::OK, "image/jpeg", false, "disk", j));
         }
@@ -165,9 +182,13 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
     if b.complete && started.elapsed() > SLOW && w >= 300 {
         if let Some(k) = disk {
             if !app.previews.path(&k).exists() {
-                if let Some(j) = jpeg(&b, 900, 70) {
-                    app.previews.put(&k, &j);
-                }
+                // Packing takes about 80 ms, which the picture on its way to the screen must not wait for.
+                let (copy, to) = (b.clone(), app.previews.clone());
+                std::thread::spawn(move || {
+                    if let Some(j) = jpeg(&copy, 900, 70) {
+                        to.put(&k, &j);
+                    }
+                });
             }
         }
     }

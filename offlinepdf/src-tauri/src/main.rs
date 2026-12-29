@@ -52,6 +52,13 @@ fn only_main(
 
 fn main() {
     let started = std::time::Instant::now();
+    // Most commands wait for the disk or the engine, so there are more threads for them than processor cores.
+    let commands = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(16)
+        .enable_all()
+        .build()
+        .expect("threads");
+    tauri::async_runtime::set(commands.handle().clone());
     let isolated = std::env::var_os("OFFLINEPDF_DATA").is_some();
     let mut builder = tauri::Builder::default();
     if !isolated {
@@ -106,7 +113,7 @@ fn main() {
                 store,
                 docs: Default::default(),
                 mem: cache::MemCache::new(mb("memoryMb", 256)),
-                previews: cache::DiskCache::new(data.join("cache/previews")),
+                previews: cache::DiskCache::new(data.join("cache/previews")).into(),
                 thumbs: cache::DiskCache::new(data.join("cache/thumbs")),
                 cancels: Default::default(),
                 next: 1.into(),
@@ -116,6 +123,9 @@ fn main() {
                     &std::env::current_dir().unwrap_or_default(),
                 )),
                 renders: Default::default(),
+                early: Default::default(),
+                early_pic: Default::default(),
+                last_width: Default::default(),
                 data: data.clone(),
             };
             tauri.manage(app);
@@ -124,7 +134,9 @@ fn main() {
                 move || {
                     let app = h.state::<App>();
                     app.start_engine(&pdfium(&h));
+                    app.open_early();
                     std::thread::sleep(std::time::Duration::from_secs(5));
+                    app.store.check();
                     app.previews.trim(disk);
                     app.thumbs.trim(disk / 2);
                 }
