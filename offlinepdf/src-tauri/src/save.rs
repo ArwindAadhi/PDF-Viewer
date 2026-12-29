@@ -301,6 +301,7 @@ pub fn save_document(app: State<App>, doc: u32, options: SaveOptions) -> Res<Sav
         }
     };
     let o = Options {
+        layer: Default::default(),
         only: None,
         protection,
         flatten: options.flatten,

@@ -32,3 +32,8 @@ const box = (y, t) => `<draw:frame svg:x="2cm" svg:y="${y}cm" svg:width="20cm" s
 const fodp = path.join(tmp, "slides.fodp"); fs.writeFileSync(fodp, `<?xml version="1.0" encoding="UTF-8"?><office:document ${NS} office:mimetype="application/vnd.oasis.opendocument.presentation"><office:automatic-styles><style:page-layout style:name="pl"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="M" style:page-layout-name="pl"/></office:master-styles><office:body><office:presentation><draw:page draw:name="one" draw:master-page-name="M">${box(2, "First slide")}<draw:rect svg:x="2cm" svg:y="7cm" svg:width="6cm" svg:height="4cm"/></draw:page><draw:page draw:name="two" draw:master-page-name="M">${box(2, "Second slide")}</draw:page></office:presentation></office:body></office:document>`);
 conv(fodp, "odp:impress8", "odp", "slides.odp"); conv(fodp, "pptx:Impress MS PowerPoint 2007 XML", "pptx", "slides.pptx"); conv(fodp, "ppt:MS PowerPoint 97", "ppt", "slides.ppt");
 console.log(fs.readdirSync(dir).map((f) => `${f} ${fs.statSync(at(f)).size}`).join("\n"));
+// A scan in Tamil, drawn by the browser engine because it joins the letters correctly.
+const { chromium } = await import("playwright-core");
+const browser = await chromium.launch({ channel: "msedge" }), sheet = await browser.newPage({ viewport: { width: 794, height: 500 }, deviceScaleFactor: 3 });
+await sheet.setContent(`<body style="margin:70px;font:24px/1.7 'Nirmala UI'">தமிழ் மொழி மிகவும் பழமையானது<br>காலை வணக்கம் நண்பர்களே<br>புத்தகம் படிக்க வேண்டும்`);
+await sheet.screenshot({ path: at("tamil.png") }); await browser.close();

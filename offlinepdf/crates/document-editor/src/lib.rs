@@ -55,8 +55,20 @@ pub enum Protection {
         key: [u8; 32],
     },
 }
+/// Recognised text for the invisible layer over a scan. `at` is the middle of the word's left edge in points from the top
+/// left corner of the page as displayed; `angle` is clockwise in degrees.
+#[derive(Clone, Debug)]
+pub struct LayerWord {
+    pub text: String,
+    pub at: [f32; 2],
+    pub w: f32,
+    pub h: f32,
+    pub angle: f32,
+}
 #[derive(Clone, Default)]
 pub struct Options {
+    /// searchable text to put on pages, by position
+    pub layer: BTreeMap<usize, Vec<LayerWord>>,
     /// only these pages, for extracting and splitting
     pub only: Option<Vec<Uid>>,
     pub protection: Protection,
@@ -278,6 +290,8 @@ struct Builder<'a> {
     host: &'a dyn Host,
     fonts: Fonts,
     images: shapes::Images,
+    /// font of recognised text
+    blank: Option<ObjectId>,
 }
 
 fn read(i: usize, s: &SourceFile, host: &dyn Host) -> Result<(Document, bool), Error> {
@@ -352,6 +366,7 @@ impl<'a> Builder<'a> {
             host,
             fonts: Fonts::default(),
             images: Default::default(),
+            blank: None,
         };
         for (i, s) in it {
             // Files that were inserted but are no longer used stay out.
@@ -556,6 +571,9 @@ impl<'a> Builder<'a> {
                 }
             }
             self.page_annots(&state, p.uid, *id)?;
+            if let Some(words) = self.options.layer.get(&i) {
+                self.text_layer(*id, words, rot as u8)?;
+            }
             if let Some(decor) = &state.decor {
                 self.decorate(*id, decor, i, count, rot as u8)?;
             }
@@ -809,6 +827,71 @@ impl<'a> Builder<'a> {
         d.set("Contents", parts);
         d.set("Resources", res);
         Ok(())
+    }
+
+    /// Text that is not painted, but can be found, selected and copied.
+    fn text_layer(&mut self, page: ObjectId, words: &[LayerWord], rot: u8) -> Result<(), Error> {
+        let font = match self.blank {
+            Some(f) => f,
+            None => {
+                let f = text::blank_font(&mut self.doc).map_err(Error::Other)?;
+                *self.blank.insert(f)
+            }
+        };
+        let b = self.page_box(page);
+        let (m, ..) = shapes::upright(b, rot);
+        let mut c = shapes::cm(m) + "BT 3 Tr\n";
+        for k in words {
+            // The font knows 16-bit characters; rare signs beyond them are left out.
+            let mut t: Vec<char> = k
+                .text
+                .trim()
+                .chars()
+                .filter(|c| (*c as u32) < 0x1_0000)
+                .collect();
+            if t.is_empty() || !(k.w > 0.0 && k.h > 0.0) {
+                continue;
+            }
+            // Right-to-left words are stored as they stand on the page, which is what readers expect.
+            if t.iter()
+                .any(|c| matches!(*c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfefc))
+            {
+                t.reverse();
+            }
+            // Stretched, so that a selection covers exactly the printed word. Every sign is half an em wide.
+            let sx = k.w / (t.len() as f32 * 0.5 * k.h);
+            let (s, co) = k.angle.to_radians().sin_cos();
+            // y points down here, so the text itself is flipped upright; its baseline lies a third below the middle.
+            let (x, y) = (k.at[0] - s * k.h * 0.3, k.at[1] + co * k.h * 0.3);
+            let hex: String = t
+                .iter()
+                .chain([&' '])
+                .map(|c| format!("{:04X}", *c as u32))
+                .collect();
+            let _ = writeln!(
+                c,
+                "/F {} Tf {:.5} {:.5} {:.5} {:.5} {} {} Tm <{hex}> Tj",
+                n(k.h),
+                co * sx,
+                s * sx,
+                s,
+                -co,
+                n(x),
+                n(y)
+            );
+        }
+        c.push_str("ET\n");
+        let form = shapes::form(
+            &mut self.doc,
+            b,
+            c,
+            dictionary! { "Font" => dictionary! { "F" => font } },
+        );
+        self.add_content(
+            page,
+            &[("OfPdfText".into(), form)],
+            "/OfPdfText Do\n".into(),
+        )
     }
 
     fn decorate(

@@ -8,10 +8,11 @@ import { settingsExtras } from "../home/extras";
 import { menuExtras } from "../reader/extras";
 import { hooks, fail, openFile, saveUi, set, setUi, toast, useStore } from "../store";
 import { Btn, size, when } from "../ui/bits";
-import { addFiles, canCombine, cancel, clearDone, isBusy, loadInfo, now, put, retry, start, targetsOf, useQueue, type Format, type Job, type Options } from "./queue";
+import { addFiles, canCombine, cancel, clearDone, isBusy, language, loadInfo, now, put, retry, start, targetsOf, useQueue, usesOcr, type Format, type Job, type Options } from "./queue";
 
 const NAMES: Record<string, string> = { docx: "Word", doc: "Word 97–2003", odt: "OpenDocument text", rtf: "Rich text", xlsx: "Excel", xls: "Excel 97–2003", ods: "OpenDocument sheet", csv: "CSV table", pptx: "PowerPoint", ppt: "PowerPoint 97–2003", odp: "OpenDocument slides", txt: "Plain text", md: "Markdown", html: "Web page", epub: "E-book" };
 const label = (e: string) => (NAMES[e] ? `${NAMES[e]} (${e.toUpperCase()})` : e.toUpperCase());
+const toLabel = (kind: string, e: string) => (kind === "pdf" && e === "pdf" ? "Searchable PDF" : label(e));
 const PICTURES = ["jpg", "png", "webp", "tiff", "bmp"];
 
 async function choose() {
@@ -39,6 +40,9 @@ function Convert() {
     <label className="setting"><span>{text}{hint && <small className="muted">{hint}</small>}</span><input type="number" min={min} max={max} value={o[k]} onChange={(e) => setO({ [k]: Math.min(max, Math.max(0, Math.round(+e.target.value) || 0)) } as Partial<Options>)} /></label>
   );
   const join = canCombine(good);
+  // Where recognition is a choice; for a searchable PDF and for text from pictures it is the whole point.
+  const mayOcr = any((k, to) => (k === "pdf" && ["txt", "html", "docx", "xlsx"].includes(to)) || (catOf(k) === "image" && k !== "svg" && to === "pdf"));
+  const ocr = good.some(usesOcr) || (mayOcr && o.ocr), chosen = useStore((s) => s.ui.ocrLanguage), langs = info?.languages ?? [];
   return (
     <div className="screen convert" ref={drop} data-drop>
       <h1>Conversion Studio</h1>
@@ -49,7 +53,7 @@ function Convert() {
       {sources.length > 0 && <>
         {kinds.length > 0 && good.length > 1 && <div className="row bulk">{kinds.map((k) => (
           <label key={k}>All {k.toUpperCase()} to <select aria-label={`All ${k.toUpperCase()} files to`} value={good.filter((s) => s.kind === k).every((s, _, v) => s.to === v[0].to) ? good.find((s) => s.kind === k)!.to : ""} onChange={(e) => put({ sources: sources.map((s) => (s.kind === k ? { ...s, to: e.target.value } : s)) })}>
-            <option value="" disabled>different</option>{targetsOf(k).map((t) => <option key={t.ext} value={t.ext}>{label(t.ext)}</option>)}</select></label>))}</div>}
+            <option value="" disabled>different</option>{targetsOf(k).map((t) => <option key={t.ext} value={t.ext}>{toLabel(k, t.ext)}</option>)}</select></label>))}</div>}
         <ul className="plain files">{sources.map((s) => {
           const ts = targetsOf(s.kind), t = ts.find((x) => x.ext === s.to), up = (p: Partial<typeof s>) => put({ sources: now().sources.map((x) => (x.path === s.path ? { ...x, ...p } : x)) });
           return (
@@ -57,12 +61,15 @@ function Convert() {
               <span className="chip">{s.kind === "unknown" ? "?" : s.kind.toUpperCase()}</span>
               <span className="grow"><b className="clip" title={s.path}>{s.name}</b><small className={s.error ? "bad" : "muted"}>{s.error ?? [size(s.size), s.pages && `${s.pages} ${s.pages === 1 ? "page" : "pages"}`, t?.note].filter(Boolean).join(" · ")}</small></span>
               {s.locked && !s.error && <input type="password" placeholder="Password" aria-label={`Password for ${s.name}`} value={s.password} onChange={(e) => up({ password: e.target.value })} />}
-              {!s.error && <select aria-label={`Convert ${s.name} to`} value={s.to} onChange={(e) => up({ to: e.target.value })}>{ts.map((x) => <option key={x.ext} value={x.ext}>{label(x.ext)}</option>)}</select>}
+              {!s.error && <select aria-label={`Convert ${s.name} to`} value={s.to} onChange={(e) => up({ to: e.target.value })}>{ts.map((x) => <option key={x.ext} value={x.ext}>{toLabel(s.kind, x.ext)}</option>)}</select>}
               <Btn small icon={<X size={15} />} tip={`Remove ${s.name} from the list`} onClick={() => put({ sources: now().sources.filter((x) => x.path !== s.path) })} />
             </li>
           );
         })}</ul>
         {good.length > 0 && <section className="options">
+          {mayOcr && <label className="setting"><span>Recognize text in scans (OCR)<small className="muted">For scanned pages and pictures, which contain no text yet</small></span><input type="checkbox" checked={o.ocr} onChange={(e) => setO({ ocr: e.target.checked })} /></label>}
+          {ocr && <label className="setting"><span>Language of the text<small className="muted">{langs.length ? "More languages: see Settings" : "No text recognition was found. See Settings"}</small></span><select value={chosen && langs.some((l) => l.id === chosen) ? chosen : language()} onChange={(e) => setUi({ ocrLanguage: e.target.value })}>{langs.map((l) => <option key={l.id} value={l.id}>{l.name}{l.engine === "tesseract" ? " (Tesseract)" : ""}</option>)}</select></label>}
+          {ocr && good.some((s) => s.kind === "pdf") && <label className="setting"><span>Also read pages that contain some text<small className="muted">For pages that mix text and scanned pictures</small></span><input type="checkbox" checked={o.ocrAll} onChange={(e) => setO({ ocrAll: e.target.checked })} /></label>}
           {any((k) => k === "pdf") && <label className="setting"><span>Pages of PDF files<small className="muted">Empty means all, or for example 1-3, 7</small></span><input type="text" value={o.pages} onChange={(e) => setO({ pages: e.target.value })} /></label>}
           {any((k, to) => (k === "pdf" || k === "svg" || catOf(k) === "slides") && PICTURES.includes(to) || (k === "pdf" && to === "html" && o.look)) && num("dpi", "Resolution", 18, 1200, "Dots per inch: 96 for screens, 300 for printing")}
           {(any((_, to) => ["jpg", "webp"].includes(to)) || picPdf || any((k, to) => k === "pdf" && to === "html" && o.look)) && num("quality", "Picture quality", 1, 100, "1 to 100. Lower makes smaller files")}
@@ -77,7 +84,7 @@ function Convert() {
             {q.folder && <button className="textbtn" onClick={() => put({ folder: null })}>Use original folders</button>}
             <Btn small icon={<FolderOpen size={15} />} label="Choose folder" onClick={async () => { const f = await pick({ directory: true, title: "Folder for converted files" }); if (typeof f === "string") put({ folder: f }); }} /></span></div>
         </section>}
-        <div className="row"><Btn className="primary" label={join && q.combine ? "Create one PDF" : `Convert ${good.length} ${good.length === 1 ? "file" : "files"}`} disabled={!good.length || ready.length < good.length} onClick={start} /><Btn label="Clear list" onClick={() => put({ sources: [] })} />{ready.length < good.length && <span className="muted">Enter the password of each protected PDF first.</span>}</div>
+        <div className="row"><Btn className="primary" label={join && q.combine ? "Create one PDF" : `Convert ${good.length} ${good.length === 1 ? "file" : "files"}`} disabled={!good.length || ready.length < good.length || (ocr && !langs.length)} onClick={start} /><Btn label="Clear list" onClick={() => put({ sources: [] })} />{ready.length < good.length && <span className="muted">Enter the password of each protected PDF first.</span>}</div>
       </>}
       {jobs.length > 0 && <section aria-live="polite"><h2>Queue
         {jobs.filter((j) => ["waiting", "running"].includes(j.status)).length > 1 && <button className="textbtn" onClick={() => cancel(jobs.map((j) => j.id))}>Stop all</button>}
@@ -118,12 +125,12 @@ function History() {
   if (!rows.length) return null;
   return (
     <section><h2>History <button className="textbtn" onClick={() => call("clear_conversion_history").then(() => { load(); toast("History cleared. The converted files stay where they are."); }).catch(fail)}>Clear history</button></h2>
-      <ul className="plain">{rows.slice(0, all ? 200 : 6).map((r) => <li key={r.id}>{r.source.split(/[\\/]/).pop()} to {r.target.toUpperCase()}: {r.status === "done" ? "done" : r.status === "failed" ? `failed. ${r.message}` : "stopped"}, {when(r.started)}{r.outputs[0] && <button className="textbtn" onClick={() => call("reveal", { path: r.outputs[0] }).catch(fail)}>Show in folder</button>}</li>)}</ul>
+      <ul className="plain">{rows.slice(0, all ? 200 : 6).map((r) => <li key={r.id}>{r.source.split(/[\\/]/).pop()} to {r.target.toUpperCase()}: {r.status === "done" ? "done" : r.status === "failed" ? `failed. ${r.message?.replace(/\.$/, "")}` : "stopped"}, {when(r.started)}{r.outputs[0] && <button className="textbtn" onClick={() => call("reveal", { path: r.outputs[0] }).catch(fail)}>Show in folder</button>}</li>)}</ul>
       {rows.length > 6 && <button className="textbtn" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}</section>
   );
 }
 function OfficeSettings() {
-  const info = useQueue().info, own = useStore((s) => s.ui.officeFolder);
+  const info = useQueue().info, own = useStore((s) => s.ui.officeFolder), ownT = useStore((s) => s.ui.tesseractFolder), langs = info?.languages ?? [];
   useEffect(() => void loadInfo(), []);
   if (!info) return null;
   return (
@@ -135,14 +142,22 @@ function OfficeSettings() {
           if (typeof f !== "string") return;
           try { setUi({ officeFolder: await call<string>("check_office", { folder: f }) }); await saveUi(); await loadInfo(); } catch (e) { fail(e); }
         }} /></span></div>
+      <div className="setting"><span>Text recognition (OCR)<small className="muted wrap">{langs.length ? `Ready: ${langs.map((l) => `${l.name}${l.bytes ? ` (Tesseract, ${size(l.bytes)})` : ""}`).join(", ")}.` : "No language is ready."} Windows brings its own recognition: add languages in Windows Settings, Time & language, Language & region. For others, such as Tamil, install Tesseract and its language files, or choose its folder.</small></span><span className="row">
+        {ownT && <button className="textbtn" onClick={async () => { setUi({ tesseractFolder: "" }); await saveUi().catch(fail); void loadInfo(); }}>Look in the usual place</button>}
+        <Btn small label="Choose Tesseract folder" onClick={async () => {
+          const f = await pick({ directory: true, title: "Tesseract folder" });
+          if (typeof f !== "string") return;
+          try { setUi({ tesseractFolder: await call<string>("check_tesseract", { folder: f }) }); await saveUi(); await loadInfo(); } catch (e) { fail(e); }
+        }} /></span></div>
     </section>
   );
 }
 
-export const convertFiles = (paths: string[]) => (set({ screen: "convert", active: null }), addFiles(paths));
+export const convertFiles = (paths: string[], prefer?: string) => (set({ screen: "convert", active: null }), addFiles(paths, prefer));
 features.Convert = Convert;
 settingsExtras.push(OfficeSettings);
 openers.other = (p) => void convertFiles(p);
 hooks.busy = isBusy;
 const before = menuExtras.items;
-menuExtras.items = (t) => [...before(t), { label: "Convert to another format…", run: () => { if (t.state.dirty) toast("The last saved version is converted. Save first to include your newest edits."); void convertFiles([t.path]); } }];
+const saved = (t: { state: { dirty: boolean } }) => t.state.dirty && toast("The last saved version is used. Save first to include your newest edits.");
+menuExtras.items = (t) => [...before(t), { label: "Recognize text (OCR)…", run: () => { saved(t); void convertFiles([t.path], "pdf"); } }, { label: "Convert to another format…", run: () => { saved(t); void convertFiles([t.path]); } }];

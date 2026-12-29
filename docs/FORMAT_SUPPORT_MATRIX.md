@@ -31,10 +31,11 @@ Engines: **own** = `conversion-core` with PDFium; **browser** = WebView2, alread
 | HTML | PDF, TXT | browser, own | PASS | Scripts and internet content are blocked |
 | EPUB | PDF, TXT | browser, own | PASS | Book's own styling is dropped; copy-protected books are refused |
 | JPG, PNG, WebP, TIFF, BMP, GIF | PDF, PNG, JPG, WebP, TIFF, BMP | own | PASS | GIF: first picture only |
-| SVG | PDF, PNG, JPG, WebP | own | PASS | Linked files are not loaded |
+| SVG | PDF, PNG, JPG, WebP | own | PASS | Linked files are not loaded. Text in Indian scripts: laid out by the browser engine, no transparency |
 | Several pictures | one PDF | own | PASS | |
 | Several PDFs | one PDF | own | PASS | Merge, tested in `tests/ui/edit-b.mjs` |
-| PDF scan | searchable PDF | | NOT IMPLEMENTED | Phase 6 |
+| PDF scan | searchable PDF, TXT, DOCX, XLSX, HTML | OCR | PASS | See OCR_IMPLEMENTATION; TXT, XLSX and PDF have tests |
+| JPG, PNG, WebP, TIFF, BMP, GIF | TXT | OCR | PASS | |
 
 Transparency is kept in PNG and WebP and becomes white elsewhere (tested). Embedded color profiles are converted to
 sRGB; that has no test of its own.

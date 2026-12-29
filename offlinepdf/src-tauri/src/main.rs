@@ -212,6 +212,7 @@ fn main() {
             convert::conversion_history,
             convert::clear_conversion_history,
             convert::check_office,
+            convert::check_tesseract,
         ]))
         .run(tauri::generate_context!())
         .expect("OfflinePDF could not start");

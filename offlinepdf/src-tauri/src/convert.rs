@@ -86,6 +86,16 @@ fn office_exe(app: &App) -> Option<PathBuf> {
     office::find(own.as_deref())
 }
 
+fn tesseract_exe(app: &App) -> Option<PathBuf> {
+    let ui = app.store.setting("ui").unwrap_or_default();
+    let own = ui
+        .get("tesseractFolder")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from);
+    ocr_core::find_tesseract(own.as_deref())
+}
+
 struct Run<'a> {
     h: &'a AppHandle,
     app: &'a App,
@@ -132,6 +142,12 @@ impl Host for Run<'_> {
             .data
             .join(format!("convert/office-{}", self.worker))
     }
+    fn tesseract(&self) -> Option<PathBuf> {
+        tesseract_exe(self.app)
+    }
+    fn now(&self) -> String {
+        crate::save::pdf_now()
+    }
     fn temp(&self) -> PathBuf {
         self.tmp.clone()
     }
@@ -153,7 +169,7 @@ impl Host for Run<'_> {
             stem = format!("{stem} and {} more", self.work.paths.len() - 1);
         }
         let _one = lock(&self.q.naming);
-        if self.total.load(Ordering::Relaxed) > 1 && !part.is_empty() {
+        if self.total.load(Ordering::Relaxed) > 1 && part.starts_with("page ") {
             // Many pictures go into a folder of their own.
             let mut f = lock(&self.folder);
             if f.is_none() {
@@ -298,6 +314,8 @@ pub struct Format {
 }
 #[derive(Serialize)]
 pub struct Info {
+    languages: Vec<ocr_core::Language>,
+    tesseract: Option<String>,
     office: Option<String>,
     formats: Vec<Format>,
 }
@@ -315,7 +333,10 @@ pub fn convert_info(app: State<App>) -> Info {
         targets: targets(kind, office.is_some()),
     })
     .into();
+    let tess = tesseract_exe(&app);
     Info {
+        languages: ocr_core::languages(tess.as_deref()),
+        tesseract: tess.map(|p| p.to_string_lossy().into_owned()),
         office: office.map(|p| p.to_string_lossy().into_owned()),
         formats,
     }
@@ -560,6 +581,15 @@ pub fn check_office(folder: String) -> Res<String> {
     match office::find(Some(&dir)) {
         Some(p) if p.starts_with(&dir) => Ok(dir.to_string_lossy().into_owned()),
         _ => Err("LibreOffice was not found in this folder. Choose the folder that contains \"program\".".into()),
+    }
+}
+/// The same for Tesseract.
+#[tauri::command(async)]
+pub fn check_tesseract(folder: String) -> Res<String> {
+    let dir = files::canonical(Path::new(&folder))?;
+    match ocr_core::find_tesseract(Some(&dir)) {
+        Some(p) if p.starts_with(&dir) => Ok(dir.to_string_lossy().into_owned()),
+        _ => Err("tesseract.exe was not found in this folder.".into()),
     }
 }
 /// Folders of jobs that were running when the app ended last time.

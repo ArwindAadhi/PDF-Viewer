@@ -35,7 +35,7 @@ export type Fit = "width" | "page" | "none";
 export interface View { page: number; fy: number; zoom: number; fit: Fit; spread: boolean; cover: boolean; continuous: boolean }
 export interface UiSettings {
   theme: "system" | "light" | "dark" | "contrast"; paper: "normal" | "dark" | "sepia"; background: string | null;
-  panel: boolean; panelTab: string; panelWidth: number; memoryMb: number; diskMb: number; restoreTabs: boolean; defaultFit: Fit; officeFolder: string;
+  panel: boolean; panelTab: string; panelWidth: number; memoryMb: number; diskMb: number; restoreTabs: boolean; defaultFit: Fit; officeFolder: string; tesseractFolder: string; ocrLanguage: string;
 }
 export interface SearchState { query: string; matchCase: boolean; wholeWord: boolean; hits: Hit[]; at: number; searched: number; total: number; done: boolean; capped: boolean }
 export interface Sel { a: [page: number, char: number]; b: [page: number, char: number] }

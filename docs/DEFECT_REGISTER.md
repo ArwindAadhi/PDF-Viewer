@@ -28,3 +28,4 @@ Status is for the new app. "Open" means not yet covered by a test.
 | 17 | Check boxes were always reported as unticked, and dropdowns showed their code instead of their label | Fixed, tested in `document-editor` |
 | 18 | Editing the contents removed web links from its entries | Fixed; no test of its own |
 | 19 | A cleared check box stopped the whole document from being saved | Fixed, tested in edit-c |
+| 20 | SVG drawings: joined Tamil letters were drawn on top of each other | Fixed by using the browser engine for such drawings; conversion tested, look checked by eye only |

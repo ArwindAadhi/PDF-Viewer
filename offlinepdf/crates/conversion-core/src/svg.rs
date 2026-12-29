@@ -1,5 +1,5 @@
 //! SVG drawings. Files and addresses they refer to are never loaded.
-use crate::{bad, Result};
+use crate::{bad, markup, Paper, Result};
 use resvg::{tiny_skia, usvg};
 use std::sync::{Arc, OnceLock};
 
@@ -51,4 +51,30 @@ pub fn pdf(b: &[u8]) -> Result<Vec<u8>> {
         svg2pdf::PageOptions { dpi: 96.0 },
     )
     .map_err(|e| bad("The drawing could not be converted")(&format!("{e:?}")))
+}
+
+/// The SVG library puts joined letters of Indian and similar scripts on top of each other. Drawings with such text are
+/// laid out by the browser engine instead, as a picture that can load nothing and run nothing.
+pub fn for_browser(b: &[u8]) -> Result<Option<(String, Paper)>> {
+    let text = String::from_utf8_lossy(b);
+    if !text
+        .chars()
+        .any(|c| matches!(c as u32, 0x900..=0x109f | 0x1780..=0x17ff))
+    {
+        return Ok(None);
+    }
+    let z = tree(b)?.size();
+    let html = format!(
+        "<!DOCTYPE html><style>html,body{{margin:0}}img{{display:block;width:{}px;height:{}px}}</style><img src=\"{}\">",
+        z.width(),
+        z.height(),
+        markup::data_uri("svg+xml", b)
+    );
+    let paper = Paper {
+        width: z.width() as f64 / 96.0,
+        height: z.height() as f64 / 96.0,
+        margin: 0.0,
+        landscape: false,
+    };
+    Ok(Some((html, paper)))
 }

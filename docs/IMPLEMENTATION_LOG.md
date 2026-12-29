@@ -3,9 +3,11 @@
 Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scripts/env.sh` (Git Bash) or `. .\scripts\env.ps1`.
 
 ## Next step
-Phase 6 (Parts 9 and 11 of the brief): protection dialog on top of `SaveOptions.protection`, document inspection, then OCR.
+Phase 6 (Parts 9 and 11 of the brief): protection dialog on top of `SaveOptions.protection`, document inspection, (OCR is done). Then signatures, comparison, duplicate pages, file size.
 
 ## Log
+- 2026-12-29: Phase 6, first part: OCR (`ocr-core`), searchable PDFs, OCR options in the Conversion Studio. Tests need
+  `scripts/get-tesseract.sh` once (needs 7-Zip).
 - 2026-12-29: Phase 5. `conversion-core`, queue `convert.rs`, page layout `webprint.rs`, Conversion Studio screen. See
   CONVERSION_ARCHITECTURE and FORMAT_SUPPORT_MATRIX. Tests need `scripts/get-libreoffice.ps1` and `scripts/make-samples.mjs`
   once. Do not run the UI suites while the LibreOffice tests run: the PC is overloaded and checks time out.

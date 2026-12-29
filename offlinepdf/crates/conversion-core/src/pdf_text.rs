@@ -23,10 +23,11 @@ struct Seg {
     bold: bool,
 }
 /// `wide` is the gap, in letter heights, that separates two cells rather than two words.
-fn segments(p: &Page, wide: f32) -> Vec<Seg> {
-    let [l, b, r, t] = p.geom.bbox;
-    let view = |q: [f32; 4]| {
-        let f = |x: f32, y: f32| match p.geom.rot & 3 {
+/// From PDF coordinates to the page as displayed, measured from its top left corner.
+pub fn on_page(g: &PageGeom, q: [f32; 4]) -> [f32; 4] {
+    let [l, b, r, t] = g.bbox;
+    {
+        let f = |x: f32, y: f32| match g.rot & 3 {
             1 => (y - b, x - l),
             2 => (r - x, y - b),
             3 => (t - y, r - x),
@@ -34,7 +35,10 @@ fn segments(p: &Page, wide: f32) -> Vec<Seg> {
         };
         let ((a, c), (d, e)) = (f(q[0], q[1]), f(q[2], q[3]));
         [a.min(d), c.min(e), a.max(d), c.max(e)]
-    };
+    }
+}
+fn segments(p: &Page, wide: f32) -> Vec<Seg> {
+    let view = |q: [f32; 4]| on_page(&p.geom, q);
     let (mut out, mut cur, mut bold, mut space) =
         (Vec::<Seg>::new(), Seg::default(), 0usize, false);
     let flush = |cur: &mut Seg, bold: &mut usize, out: &mut Vec<Seg>| {

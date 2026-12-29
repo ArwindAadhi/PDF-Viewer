@@ -4,6 +4,7 @@ mod docx;
 mod epub;
 pub mod images;
 mod markup;
+mod ocr;
 pub mod office;
 mod pdf_out;
 mod pdf_text;
@@ -60,6 +61,8 @@ pub enum How {
     Browser,
     /// LibreOffice, if it is there
     Office,
+    /// text recognition
+    Ocr,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Target {
@@ -90,6 +93,7 @@ pub fn targets(kind: Kind, office: bool) -> Vec<Target> {
             Some(t("png", Native, "")),
             Some(t("webp", Native, "")),
             Some(t("tiff", Native, "")),
+            Some(t("pdf", Ocr, "Searchable PDF: recognized text is laid invisibly over scanned pages. Digital signatures are not kept.")),
             Some(t("txt", Native, WORDS)),
             Some(t("html", Native, "")),
             Some(t("docx", Native, "Editable text with headings. Pictures, columns and exact positions are not kept.")),
@@ -111,7 +115,9 @@ pub fn targets(kind: Kind, office: bool) -> Vec<Target> {
         Kind::Csv => vec![Some(t("xlsx", Native, "")), Some(t("html", Native, "")), Some(t("pdf", Browser, ""))],
         Kind::Epub => vec![Some(t("pdf", Browser, "The book's own fonts and styling are not kept.")), Some(t("txt", Native, WORDS))],
         Kind::Jpg | Kind::Png | Kind::Webp | Kind::Tiff | Kind::Bmp | Kind::Gif => {
-            ["pdf", "png", "jpg", "webp", "tiff", "bmp"].map(|e| Some(t(e, Native, if kind == Kind::Gif && e != "pdf" { "First picture of an animation only." } else { "" }))).to_vec()
+            let mut v = ["pdf", "png", "jpg", "webp", "tiff", "bmp"].map(|e| Some(t(e, Native, if kind == Kind::Gif && e != "pdf" { "First picture of an animation only." } else { "" }))).to_vec();
+            v.push(Some(t("txt", Ocr, "Recognized text. Check it: recognition makes mistakes.")));
+            v
         }
         Kind::Svg => ["pdf", "png", "jpg", "webp"].map(|e| Some(t(e, Native, ""))).to_vec(),
         Kind::Unknown => vec![],
@@ -137,6 +143,12 @@ pub struct Settings {
     pub margin: f32,
     /// PDF to HTML: true keeps the look of each page, false makes plain flowing text
     pub look: bool,
+    /// recognise text on scanned pages before converting
+    pub ocr: bool,
+    /// also on pages that contain some text already
+    pub ocr_all: bool,
+    /// see `ocr_core::Language::id`
+    pub language: String,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -150,6 +162,9 @@ impl Default for Settings {
             landscape: false,
             margin: 18.0,
             look: true,
+            ocr: false,
+            ocr_all: false,
+            language: String::new(),
         }
     }
 }
@@ -185,6 +200,9 @@ pub trait Host: Sync {
     fn office(&self) -> Option<PathBuf>;
     /// where LibreOffice keeps its settings; never used by two jobs at once, and kept because a new one costs seconds
     fn office_profile(&self) -> PathBuf;
+    fn tesseract(&self) -> Option<PathBuf>;
+    /// the time as a PDF date
+    fn now(&self) -> String;
     /// an empty folder that exists only for this job
     fn temp(&self) -> PathBuf;
     /// Writes one result. `part` tells several results of one source apart, such as "page 3".
@@ -237,6 +255,14 @@ pub fn convert(job: &Job, host: &dyn Host) -> Result<()> {
     };
     let print = |html: String| -> Result<()> { out(&host.print(&html, s.paper(), job.stop)?) };
     match (job.kind, t.how) {
+        (Kind::Pdf, How::Ocr) => {
+            let b = ocr::searchable(job, host, read(job.path)?, job.password, true)?;
+            host.emit("searchable", "pdf", &b)
+        }
+        (Kind::Pdf, _) if s.ocr && matches!(job.to, "txt" | "html" | "docx" | "xlsx") => {
+            let b = ocr::searchable(job, host, read(job.path)?, job.password, false)?;
+            from_pdf(job, host, Source::Bytes(b))
+        }
         (Kind::Pdf, _) => from_pdf(job, host, Source::Path(job.path)),
         (_, How::Office) => {
             let exe = office.unwrap();
@@ -257,8 +283,15 @@ pub fn convert(job: &Job, host: &dyn Host) -> Result<()> {
         }
         (Kind::Jpg | Kind::Png | Kind::Webp | Kind::Tiff | Kind::Bmp | Kind::Gif, _) => {
             let v = images::load(&read(job.path)?, job.kind)?;
-            if job.to == "pdf" {
-                return out(&pdf_out::pictures(vec![(v, None)], s, job.stop)?);
+            if matches!(job.to, "pdf" | "txt") {
+                let mut b = pdf_out::pictures(vec![(v, None)], s, job.stop)?;
+                if s.ocr || job.to == "txt" {
+                    b = ocr::searchable(job, host, b, None, false)?;
+                }
+                if job.to == "txt" {
+                    return from_pdf(job, host, Source::Bytes(b));
+                }
+                return out(&b);
             }
             let many = v.len() > 1 && job.to != "tiff";
             if job.to == "tiff" {
@@ -284,6 +317,13 @@ pub fn convert(job: &Job, host: &dyn Host) -> Result<()> {
         }
         (Kind::Svg, _) => {
             let b = read(job.path)?;
+            if let Some((html, paper)) = svg::for_browser(&b)? {
+                let p = host.print(&html, paper, job.stop)?;
+                if job.to == "pdf" {
+                    return out(&p);
+                }
+                return from_pdf(job, host, Source::Bytes(p));
+            }
             if job.to == "pdf" {
                 out(&svg::pdf(&b)?)
             } else {
@@ -380,7 +420,18 @@ pub fn pictures_to_pdf(
             Some(stem(p)),
         ));
     }
-    let b = pdf_out::pictures(v, s, stop)?;
+    let mut b = pdf_out::pictures(v, s, stop)?;
+    if s.ocr {
+        let job = Job {
+            path: &paths[0].0,
+            kind: Kind::Pdf,
+            to: "pdf",
+            password: None,
+            settings: s,
+            stop,
+        };
+        b = ocr::searchable(&job, host, b, None, false)?;
+    }
     check(host, "pdf", &b)?;
     host.emit("", "pdf", &b)
 }
@@ -519,7 +570,7 @@ fn pdf_pages(job: &Job, host: &dyn Host, e: &Engine, id: DocId, pages: &[u32]) -
                 .all(|p| p.text.chars.iter().all(|c| c.is_whitespace()))
             {
                 return Err(
-                    "These pages contain no text, only pictures. Use text recognition (OCR) first."
+                    "These pages contain no text, only pictures. Turn on text recognition (OCR) to read them."
                         .into(),
                 );
             }

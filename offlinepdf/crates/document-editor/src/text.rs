@@ -395,6 +395,55 @@ impl Fonts {
     }
 }
 
+/// A font without shapes for text that is never painted: the code of every character is the character itself, so all
+/// scripts can be stored exactly. Half an em wide each.
+pub fn blank_font(doc: &mut Document) -> Result<ObjectId, String> {
+    let (_, data) = (0..FONTS.len())
+        .find_map(|i| {
+            FONTS[i].load().filter(|f| {
+                f.0.raw_face()
+                    .table(ttf_parser::Tag::from_bytes(b"glyf"))
+                    .is_some()
+            })
+        })
+        .ok_or("No font was found on this computer.")?;
+    let sub = subsetter::subset(data, 0, &GlyphRemapper::new())
+        .map_err(|e| format!("A font could not be embedded: {e:?}"))?;
+    let mut file = Stream::new(dictionary! { "Length1" => sub.len() as i64 }, sub);
+    let _ = file.compress();
+    let file = doc.add_object(file);
+    let desc = doc.add_object(dictionary! {
+        "Type" => "FontDescriptor", "FontName" => "AAAAAA+Blank", "Flags" => 5, "FontBBox" => vec![0.into(), (-300).into(), 500.into(), 700.into()],
+        "ItalicAngle" => 0, "Ascent" => 700, "Descent" => -300, "CapHeight" => 700, "StemV" => 80, "FontFile2" => file,
+    });
+    // Every code shows glyph 0.
+    let mut map = Stream::new(dictionary! {}, vec![0; 0x2_0000]);
+    let _ = map.compress();
+    let map = doc.add_object(map);
+    let cid = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "CIDFontType2", "BaseFont" => "AAAAAA+Blank",
+        "CIDSystemInfo" => dictionary! { "Registry" => Object::string_literal("Adobe"), "Ordering" => Object::string_literal("Identity"), "Supplement" => 0 },
+        "FontDescriptor" => desc, "DW" => 500, "CIDToGIDMap" => map,
+    });
+    let mut u = String::from("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo <</Registry (Adobe) /Ordering (UCS) /Supplement 0>> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
+    // A range may only vary in its last byte.
+    for part in (0..=255u8).collect::<Vec<_>>().chunks(100) {
+        let _ = writeln!(u, "{} beginbfrange", part.len());
+        for h in part {
+            let _ = writeln!(u, "<{h:02X}00> <{h:02X}FF> <{h:02X}00>");
+        }
+        u.push_str("endbfrange\n");
+    }
+    u.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
+    let mut u = Stream::new(dictionary! {}, u.into_bytes());
+    let _ = u.compress();
+    let u = doc.add_object(u);
+    Ok(doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type0", "BaseFont" => "AAAAAA+Blank", "Encoding" => "Identity-H",
+        "DescendantFonts" => vec![cid.into()], "ToUnicode" => u,
+    }))
+}
+
 /// Short decimal form for content streams.
 pub fn n(v: f32) -> String {
     if !v.is_finite() {
