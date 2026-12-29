@@ -1,12 +1,22 @@
 import { useEffect, useState } from "react";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open as pick, save } from "@tauri-apps/plugin-dialog";
 import { call } from "../api";
-import { fail, setUi, toast, useStore } from "../store";
+import { closeMany, confirm, fail, get, hooks, setUi, toast, useStore } from "../store";
 import type { UiSettings } from "../types";
 import { size } from "../ui/bits";
 import { settingsExtras } from "./extras";
 
 interface Stats { memory: { bytes: number; limit: number; entries: number; hits: number; misses: number; evicted: number }; previews: number; thumbs: number; database: number; dataFolder: string; renders: number }
+async function restore() {
+  if (hooks.busy()) return toast("Wait until the running conversions are finished.");
+  const from = await pick({ title: "Restore library", filters: [{ name: "Library backup", extensions: ["db"] }] });
+  if (typeof from !== "string") return;
+  if (!(await confirm("Replace the library with this backup?", "Tags, bookmarks, collections, reading positions and settings return to the state of the backup. Your documents are not touched. The current library is kept as a file, so you can go back.", "Replace"))) return;
+  if (!(await closeMany(get().tabs.map((t) => t.id)))) return;
+  const kept = await call<string>("restore_library", { from });
+  sessionStorage.setItem("restored", kept);
+  location.reload();
+}
 export function Settings() {
   const ui = useStore((s) => s.ui), version = useStore((s) => s.version);
   const [st, setSt] = useState<Stats | null>(null);
@@ -33,7 +43,8 @@ export function Settings() {
         {sel("diskMb", "Disk space for previews (applied at next start)", [[64, "64 MB"], [256, "256 MB"], [1024, "1 GB"]])}
         {st && <dl><dt>Page memory in use</dt><dd>{size(st.memory.bytes)} of {size(st.memory.limit)}</dd><dt>Previews and thumbnails</dt><dd>{size(st.previews + st.thumbs)}</dd><dt>Library database</dt><dd>{size(st.database)}</dd><dt>Folder</dt><dd className="wrap">{st.dataFolder}</dd></dl>}
         <div className="row"><button className="btn" onClick={() => call("clear_cache").then(() => (toast("Cache cleared. Your documents were not touched."), load())).catch(fail)}>Clear cache</button>
-          <button className="btn" onClick={async () => { const to = await save({ title: "Back up library", defaultPath: "OfflinePDF library.db", filters: [{ name: "Library backup", extensions: ["db"] }] }); if (to) call("backup_library", { to }).then(() => toast("Library backed up")).catch(fail); }}>Back up library…</button></div>
+          <button className="btn" onClick={async () => { const to = await save({ title: "Back up library", defaultPath: "OfflinePDF library.db", filters: [{ name: "Library backup", extensions: ["db"] }] }); if (to) call("backup_library", { to }).then(() => toast("Library backed up")).catch(fail); }}>Back up library…</button>
+          <button className="btn" onClick={() => void restore().catch(fail)}>Restore library…</button></div>
       </section>
       <section><h2>About</h2><p>OfflinePDF {version}. It works without the internet: no account, no uploads, no usage reports. Web links open in your browser only after you confirm.</p></section>
     </div>

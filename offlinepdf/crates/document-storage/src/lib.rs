@@ -33,6 +33,8 @@ CREATE TABLE conversions(id INTEGER PRIMARY KEY, source TEXT NOT NULL, target TE
 CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE recovery(path TEXT PRIMARY KEY, stamp TEXT NOT NULL, state TEXT NOT NULL, saved INTEGER NOT NULL);
 CREATE VIRTUAL TABLE page_text USING fts5(body, doc UNINDEXED, page UNINDEXED, tokenize='unicode61 remove_diacritics 2');
+","
+CREATE INDEX documents_size ON documents(size, mtime);
 "];
 
 #[derive(Clone, Debug, Serialize)]
@@ -224,6 +226,11 @@ impl Store {
 
     /// Inserts or refreshes a document. A changed file loses its hash, which is computed again later.
     pub fn upsert(&self, f: &FileFacts) -> Result<DocRow> {
+        if self.by_path(&f.path)?.is_none() {
+            if let Some(id) = self.moved_from(f)? {
+                return self.relocate(id, f);
+            }
+        }
         self.exec(
             "INSERT INTO documents(path,name,kind,size,mtime,created,added) VALUES(?1,?2,?3,?4,?5,?6,?7)
              ON CONFLICT(path) DO UPDATE SET name=?2, kind=?3, created=?6, hash=CASE WHEN size=?4 AND mtime=?5 THEN hash END, size=?4, mtime=?5",
@@ -231,6 +238,28 @@ impl Store {
         )?;
         self.by_path(&f.path)?
             .ok_or_else(|| "The document was not stored.".into())
+    }
+    /// The entry of a file that is gone and had the same size, time and kind: moving and renaming keep all three.
+    /// Files on a drive that is not connected are not gone.
+    fn moved_from(&self, f: &FileFacts) -> Result<Option<i64>> {
+        let mut v: Vec<(i64, String, String)> = {
+            let db = self.db();
+            let mut s = db.prepare_cached("SELECT id,path,name FROM documents WHERE size=?1 AND mtime=?2 AND kind=?3 AND size>0").map_err(e)?;
+            let r = s
+                .query_map(params![f.size, f.mtime, f.kind], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .map_err(e)?;
+            r.collect::<rusqlite::Result<_>>().map_err(e)?
+        };
+        v.retain(|(_, p, _)| {
+            let p = Path::new(p);
+            !p.exists() && p.ancestors().last().is_some_and(Path::exists)
+        });
+        if v.len() > 1 {
+            v.retain(|x| x.2 == f.name);
+        }
+        Ok((v.len() == 1).then(|| v[0].0))
     }
     pub fn by_path(&self, path: &str) -> Result<Option<DocRow>> {
         self.db()
@@ -326,6 +355,10 @@ impl Store {
         self.exec(
             "DELETE FROM documents WHERE path=?1 AND id<>?2",
             params![f.path, id],
+        )?;
+        self.exec(
+            "UPDATE OR REPLACE recovery SET path=?2 WHERE path=(SELECT path FROM documents WHERE id=?1)",
+            params![id, f.path],
         )?;
         self.exec(
             "UPDATE documents SET path=?2,name=?3,kind=?4,size=?5,mtime=?6 WHERE id=?1",
@@ -585,6 +618,47 @@ impl Store {
         self.exec("VACUUM INTO ?1", [to.to_string_lossy()])
             .map(drop)
     }
+    /// Replaces the whole library with a backup. The current one is first written to `keep`.
+    pub fn restore_from(&self, from: &Path, keep: &Path) -> Result<()> {
+        const BAD: &str = "This file is not a backup of an OfflinePDF library.";
+        if !from.is_file() {
+            return Err("The backup was not found.".into());
+        }
+        // Checked and brought up to date as a copy, so the backup itself never changes.
+        let work = self.path.with_extension("restore.tmp");
+        let clean = || {
+            for s in ["", "-wal", "-shm"] {
+                let mut p = work.as_os_str().to_owned();
+                p.push(s);
+                let _ = std::fs::remove_file(PathBuf::from(p));
+            }
+        };
+        clean();
+        let run = || -> Result<()> {
+            std::fs::copy(from, &work).map_err(e)?;
+            {
+                let c = Connection::open(&work).map_err(|_| BAD)?;
+                let ours = c
+                    .query_row("SELECT count(*) FROM sqlite_master WHERE name IN ('documents','collection_docs','recovery','page_text')", [], |r| r.get::<_, i64>(0))
+                    .map_err(|_| BAD)?;
+                if ours != 4 {
+                    return Err(BAD.into());
+                }
+            }
+            let new = connect(&work).map_err(|m| match m.as_str() {
+                "newer" => "This backup was made by a newer version of OfflinePDF.".to_string(),
+                _ => "The backup is damaged.".into(),
+            })?;
+            self.backup_to(keep)?;
+            let mut db = self.db();
+            let b = rusqlite::backup::Backup::new(&new, &mut db).map_err(e)?;
+            b.run_to_completion(1000, std::time::Duration::ZERO, None)
+                .map_err(e)
+        };
+        let r = run();
+        clean();
+        r
+    }
 }
 
 #[cfg(test)]
@@ -717,5 +791,101 @@ mod tests {
         s.backup_to(&to).unwrap();
         assert!(s.backup_to(&to).is_err());
         assert_eq!(Store::open(&to).unwrap().bookmarks(d).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_file_moved_by_another_program_keeps_its_entry() {
+        let p = tmp("moved");
+        let s = Store::open(&p).unwrap();
+        let dir = p.parent().unwrap();
+        let here = |n: &str| dir.join(n).to_string_lossy().into_owned();
+        let old = s
+            .upsert(&FileFacts {
+                mtime: 77,
+                ..facts(&here("old.pdf"))
+            })
+            .unwrap();
+        s.set_tags(&[old.id], &["Work".into()], &[]).unwrap();
+        s.save_recovery(&old.path, "10-77", "{}").unwrap();
+        let new = s
+            .upsert(&FileFacts {
+                mtime: 77,
+                ..facts(&here("new.pdf"))
+            })
+            .unwrap();
+        assert_eq!((new.id, new.tags), (old.id, vec!["Work".to_string()]));
+        assert!(s.recovery(&here("new.pdf"), "10-77").unwrap().is_some());
+        // A copy is a document of its own, and so is a file whose original drive is not connected.
+        std::fs::write(dir.join("new.pdf"), "x").unwrap();
+        assert_ne!(
+            s.upsert(&FileFacts {
+                mtime: 77,
+                ..facts(&here("copy.pdf"))
+            })
+            .unwrap()
+            .id,
+            old.id
+        );
+        let usb = s
+            .upsert(&FileFacts {
+                mtime: 99,
+                ..facts("Q:/usb.pdf")
+            })
+            .unwrap();
+        assert_ne!(
+            s.upsert(&FileFacts {
+                mtime: 99,
+                ..facts(&here("disk.pdf"))
+            })
+            .unwrap()
+            .id,
+            usb.id
+        );
+    }
+    #[test]
+    fn a_backup_can_be_restored_and_wrong_files_change_nothing() {
+        let p = tmp("restore");
+        let s = Store::open(&p).unwrap();
+        let dir = p.parent().unwrap();
+        s.upsert(&facts("C:/first.pdf")).unwrap();
+        let b = dir.join("backup.db");
+        s.backup_to(&b).unwrap();
+        s.upsert(&FileFacts {
+            mtime: 6,
+            ..facts("C:/second.pdf")
+        })
+        .unwrap();
+        std::fs::write(
+            dir.join("text.db"),
+            "this is not a database at all, only some text",
+        )
+        .unwrap();
+        Connection::open(dir.join("other.db"))
+            .unwrap()
+            .execute_batch("CREATE TABLE x(y)")
+            .unwrap();
+        for n in ["text.db", "other.db", "none.db"] {
+            assert!(
+                s.restore_from(&dir.join(n), &dir.join("k.db")).is_err(),
+                "{n}"
+            );
+        }
+        assert!(s.by_path("C:/second.pdf").unwrap().is_some() && !dir.join("k.db").exists());
+        s.restore_from(&b, &dir.join("k.db")).unwrap();
+        assert!(
+            s.by_path("C:/first.pdf").unwrap().is_some()
+                && s.by_path("C:/second.pdf").unwrap().is_none()
+        );
+        drop(s);
+        assert!(Store::open(&p)
+            .unwrap()
+            .by_path("C:/first.pdf")
+            .unwrap()
+            .is_some());
+        assert!(Store::open(&dir.join("k.db"))
+            .unwrap()
+            .by_path("C:/second.pdf")
+            .unwrap()
+            .is_some());
     }
 }

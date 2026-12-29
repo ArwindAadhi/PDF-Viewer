@@ -9,12 +9,18 @@ use tauri::{ipc::Channel, State};
 
 #[tauri::command(async)]
 pub fn library(app: State<App>) -> Res<Vec<LibRow>> {
+    // A drive or server that does not answer is asked once, not for every file on it.
+    let mut roots = std::collections::HashMap::new();
     Ok(app
         .store
         .all()?
         .into_iter()
         .map(|d| LibRow {
-            missing: !Path::new(&d.path).exists(),
+            missing: {
+                let p = Path::new(&d.path);
+                let root = p.ancestors().last().unwrap_or(p).to_path_buf();
+                !*roots.entry(root).or_insert_with_key(|r| r.exists()) || !p.exists()
+            },
             category: document_core::kind::Kind::from_ext(&d.kind).category(),
             doc: d,
         })
@@ -43,7 +49,7 @@ pub fn import(app: State<App>, paths: Vec<String>) -> Res<Imported> {
         .into_iter()
         .map(|p| (PathBuf::from(p), true))
         .collect();
-    let mut seen = 0;
+    let (mut seen, mut list) = (0, vec![]);
     while let Some((p, chosen)) = todo.pop() {
         if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
             todo.extend(
@@ -67,7 +73,29 @@ pub fn import(app: State<App>, paths: Vec<String>) -> Res<Imported> {
         if !chosen && !known {
             continue;
         }
-        match files::canonical(&p).and_then(|p| files::facts(&p)) {
+        list.push(p);
+    }
+    // Looking into files is the slow part, mostly because of virus scanners.
+    let n = std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .clamp(1, 6);
+    let read: Vec<_> = std::thread::scope(|t| {
+        let jobs: Vec<_> = list
+            .chunks(list.len().div_ceil(n).max(1))
+            .map(|c| {
+                t.spawn(|| {
+                    c.iter()
+                        .map(|p| files::canonical(p).and_then(|p| files::facts(&p)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .flat_map(|j| j.join().unwrap_or_default())
+            .collect()
+    });
+    for f in read {
+        match f {
             Ok(f) if !f.kind.is_empty() => {
                 let id = app.store.upsert(&f)?.id;
                 app.store.set_flag(&[id], "in_library", true)?;
@@ -128,6 +156,24 @@ pub fn not_open(app: &App, p: &Path) -> Res<()> {
     Ok(())
 }
 /// Renames without ever replacing an existing file.
+/// Connects an entry with the place where the user found its file.
+#[tauri::command(async)]
+pub fn locate_file(app: State<App>, id: i64, path: String) -> Res<DocRow> {
+    let d = app.store.get(id)?;
+    let f = files::facts(&files::canonical(Path::new(&path))?)?;
+    if f.kind != d.kind {
+        return Err(format!("{} is not a {} file.", f.name, d.kind.to_uppercase()).into());
+    }
+    if app.store.by_path(&f.path)?.is_some_and(|o| o.id != id) {
+        return Err(format!(
+            "{} has its own entry in the library. Remove one of the two entries.",
+            f.name
+        )
+        .into());
+    }
+    Ok(app.store.relocate(id, &f)?)
+}
+
 #[tauri::command(async)]
 pub fn rename_file(app: State<App>, id: i64, name: String) -> Res<DocRow> {
     let d = app.store.get(id)?;

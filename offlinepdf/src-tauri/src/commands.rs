@@ -501,3 +501,16 @@ pub fn clear_cache(app: State<App>) {
 pub fn backup_library(app: State<App>, to: String) -> Res<()> {
     Ok(app.store.backup_to(Path::new(&to))?)
 }
+/// Replaces the library with a backup and returns where the replaced one was kept.
+#[tauri::command(async)]
+pub fn restore_library(app: State<App>, from: std::path::PathBuf) -> Res<String> {
+    if !lock(&app.docs).is_empty() {
+        return Err("Close all documents first.".into());
+    }
+    let dir = app.data.join("backups");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let keep = dir.join(format!("before restore {}.db", document_storage::now()));
+    app.store.restore_from(&from, &keep)?;
+    app.thumbs.trim(0);
+    Ok(keep.to_string_lossy().into_owned())
+}

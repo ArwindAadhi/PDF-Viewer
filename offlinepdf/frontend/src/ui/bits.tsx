@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export function Btn({ icon, label, on, tip, small, ...p }: { icon?: ReactNode; label?: string; tip?: string; on?: boolean; small?: boolean } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children">) {
   return (
@@ -11,7 +11,13 @@ export function Btn({ icon, label, on, tip, small, ...p }: { icon?: ReactNode; l
 /** Button with a pop-up menu. Closes on choice, Escape or a click elsewhere. */
 export function Menu({ button, children, align = "left", tip }: { button: ReactNode; children: ReactNode; align?: "left" | "right"; tip: string }) {
   const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), [side, setSide] = useState(align);
+  // The menu opens to the other side where it would leave the window or slip under the navigation.
+  useLayoutEffect(() => {
+    if (!open) return setSide(align);
+    const m = box.current!.querySelector(".pop")!.getBoundingClientRect(), a = (box.current!.closest("main") ?? document.body).getBoundingClientRect();
+    if (align === "right" ? m.left < a.left : m.right > a.right) setSide(align === "right" ? "left" : "right");
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -26,7 +32,7 @@ export function Menu({ button, children, align = "left", tip }: { button: ReactN
   return (
     <div className="menu" ref={box}>
       <button type="button" className={`btn ${open ? "on" : ""}`} title={tip} aria-label={tip} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{button}</button>
-      {open && <div className={`pop ${align}`} role="menu" onClick={(e) => (e.target as Element).closest("[role^=menuitem]") && setOpen(false)}>{children}</div>}
+      {open && <div className={`pop ${side}`} role="menu" onClick={(e) => (e.target as Element).closest("[role^=menuitem]") && setOpen(false)}>{children}</div>}
     </div>
   );
 }

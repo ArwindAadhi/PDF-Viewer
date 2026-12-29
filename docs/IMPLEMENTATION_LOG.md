@@ -6,12 +6,15 @@ Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scri
 Phase 6 (Parts 9 and 11 of the brief): protection dialog on top of `SaveOptions.protection`, document inspection, (OCR is done). Then signatures, comparison, duplicate pages, file size.
 
 ## Log
+- 2026-12-29: Phase 7 done: filters by folder, extension and target format; files moved by other programs keep their entry;
+  missing files can be found by hand; restore of backups; paging for long lists. Suite `tests/ui/library.mjs`.
+  EXACT NEXT STEP: phase 8, `tests/ui/bench.mjs` (start with a file, cold and warm opening of the ten kinds of files,
+  percentiles, memory, CPU), then speed up what misses 200 ms.
 - 2026-12-29: Phase 6, second part, engine side only: `pdf-inspect` (fonts, attachments, structure, PDF/A basic checks,
   signatures), `document-core/compare.rs`, `document-editor/shrink.rs`, commands in `src-tauri/src/inspect.rs`.
   Crafted name trees that point at themselves could hang reading and saving; both fixed with tests.
   Screens in `frontend/src/reader/inspect.tsx`, suite `tests/ui/inspect.mjs`. Phase 6 is done, see ADVANCED_PDF.md.
   Lesson: `waitForFunction` with an async condition returns at once; poll from the test instead.
-  EXACT NEXT STEP: phase 7, compare the library with Part 10 and 13 of the prompt and close the gaps.
 - 2026-12-29: Phase 6, first part: OCR (`ocr-core`), searchable PDFs, OCR options in the Conversion Studio. Tests need
   `scripts/get-tesseract.sh` once (needs 7-Zip).
 - 2026-12-29: Phase 5. `conversion-core`, queue `convert.rs`, page layout `webprint.rs`, Conversion Studio screen. See

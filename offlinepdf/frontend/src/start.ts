@@ -14,6 +14,8 @@ export async function start() {
     const s = await call<Startup>("startup");
     set((x) => ({ ui: { ...x.ui, ...s.settings.ui }, closed: s.settings.closed ?? [], recents: s.recents, version: s.version, ready: true }));
     if (s.databaseReplaced) toast(`The library database was damaged. A new one was started and the old one kept at ${s.databaseReplaced}`, true);
+    const kept = sessionStorage.getItem("restored");
+    if (kept) (sessionStorage.removeItem("restored"), toast("The library was restored. The earlier one was kept.", false, { label: "Show in folder", run: () => void call("reveal", { path: kept }).catch(fail) }));
     // A file the user just opened comes before restoring the last session.
     await openPaths(s.files);
     if (get().ui.restoreTabs && s.settings.tabs) {
