@@ -63,3 +63,4 @@ windows/flutter/ephemeral/
 /offlinepdf/src-tauri/gen/android/app/src/main/java/com/offlinepdf/desktop/generated/
 /offlinepdf/src-tauri/gen/apple/
 /release/
+offlinepdf/src-tauri/native/libpdfium.dylib
