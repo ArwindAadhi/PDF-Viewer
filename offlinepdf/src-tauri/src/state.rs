@@ -308,6 +308,8 @@ pub struct App {
     pub engine_ready: (Mutex<bool>, std::sync::Condvar),
     pub store: Store,
     pub data: PathBuf,
+    /// arranges files for fast web view
+    pub qpdf: PathBuf,
     pub docs: Mutex<HashMap<u32, Arc<OpenDoc>>>,
     pub mem: MemCache,
     pub previews: Arc<DiskCache>,

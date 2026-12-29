@@ -21,9 +21,10 @@ for p in sorted((p for p in meta["packages"] if p["id"] in used and p["source"])
 lock = json.loads((root / "package-lock.json").read_text("utf8"))["packages"]
 for k, v in sorted(lock.items()):
     if k and not v.get("dev") and not v.get("optional"): add(f'{k.split("node_modules/")[-1]} {v["version"]}', v.get("license", "see text"), root / k, "")
-for f in sorted((root / "third-party/pdfium").iterdir()): texts[f.read_text("utf8", "replace").strip()].append(f"PDFium: {f.stem}")
+for lib, name in [("pdfium", "PDFium"), ("qpdf", "qpdf")]:
+    for f in sorted((root / "third-party" / lib).iterdir()): texts[f.read_text("utf8", "replace").strip()].append(f"{name}: {f.stem}")
 rule = "\n\n" + "=" * 90 + "\n"
-out = "OfflinePDF contains the open-source software listed here. Source code: see the address after each name.\n\nPDFium  BSD-3-Clause, Apache-2.0  https://pdfium.googlesource.com/pdfium\n" + "\n".join(rows)
+out = "OfflinePDF contains the open-source software listed here. Source code: see the address after each name.\n\nPDFium  BSD-3-Clause, Apache-2.0  https://pdfium.googlesource.com/pdfium\nqpdf 12.4.4  Apache-2.0  https://github.com/qpdf/qpdf\n" + "\n".join(rows)
 out += rule + "These packages come without a licence file; the licence they name applies:\n" + "\n".join(missing)
 for t, names in sorted(texts.items(), key=lambda x: x[1][0].lower()): out += rule + ", ".join(sorted(set(names))) + "\n\n" + t
 to = root / "frontend/public/licenses.txt"; to.parent.mkdir(exist_ok=True); to.write_text(out + "\n", "utf8", newline="\n")

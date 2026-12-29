@@ -6,6 +6,8 @@ Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scri
 All phases of the brief are done as release candidate 1.0.0-rc.1. Open points for the owner: RELEASE_CHECKLIST.md.
 
 ## Log
+- 2026-12-29: Fast web view copies through qpdf (`conversion-core/src/linear.rs`, supervised by `tool.rs`, binaries in
+  `src-tauri/native/qpdf` from the official release `qpdf-12.4.4-msvc64.zip`, SHA-256 1923ff28…cdad). Suite `web.mjs`.
 - 2026-12-29: Phases 9 and 10. Suites `platform.mjs`, `installed.mjs`, scripts `netwatch.ps1`, `test-installer.ps1`, `licenses.py`,
   damaged-file run (`pdf-engine/examples/damage.rs`), installer with "Open with" entry, all documents of Part 24, FINAL_REPORT.
 - 2026-12-29: Phase 8 done, see PERFORMANCE_BENCHMARKS. Leak and starved commands fixed. `tests/ui/bench.mjs start|open|use`.

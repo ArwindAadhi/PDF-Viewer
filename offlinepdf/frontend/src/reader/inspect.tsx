@@ -49,7 +49,7 @@ export function verdict(s: Signature): [string, string] {
   return s.trusted ? ["good", "Valid, issuer known to Windows"] : ["", "Unchanged since signing, signer not confirmed"];
 }
 const Inspect: Body = ({ p, done }) => {
-  const [x, setX] = useState<{ report: Report; signatures: Signature[] } | null>(null), [bad, setBad] = useState<[number, string][] | null>(null);
+  const [x, setX] = useState<{ report: Report; signatures: Signature[]; fastView: boolean } | null>(null), [bad, setBad] = useState<[number, string][] | null>(null);
   const tab = useStore((s) => s.tabs.find((t) => t.id === p.doc)), task = useTask();
   useEffect(() => void call<typeof x>("inspect_document", { doc: p.doc }).then(setX).catch((e) => (fail(e), done(null))), []);
   if (!x) return <p role="status">Reading the document…</p>;
@@ -77,7 +77,7 @@ const Inspect: Body = ({ p, done }) => {
         <ul>{[a.language ? `Language: ${a.language}` : "No language is set", a.title ? (a.titleShown ? "The title is shown in the window" : "Has a title, but asks to show the file name") : "No title", a.contents ? "Has a table of contents" : "No table of contents", a.tagged && `${some(a.headings, "heading")}, ${some(a.tables, "table")}, ${some(a.figures, "picture")}${a.figures ? `, ${a.figuresWithoutText} without a description` : ""}`].filter(Boolean).map((t) => <li key={String(t)}>{t}</li>)}</ul>
         <small className="muted">These are signs, not a full accessibility test. Reading order and quality of descriptions need a person.</small></details>
       <details><summary>Archiving (PDF/A): {r.pdfa.claims ? `states ${r.pdfa.claims}` : "not stated"}{r.pdfa.problems.length ? `, ${some(r.pdfa.problems.length, "basic rule")} not met` : ""}</summary>{r.pdfa.problems.length > 0 && <ul>{r.pdfa.problems.map((t) => <li key={t}>{t}</li>)}</ul>}<small className="muted">Only basic rules are checked. This does not prove that a file conforms.</small></details>
-      <section><h3>Condition of the file</h3><p>{r.missingObjects || r.brokenStreams ? `${some(r.missingObjects, "missing part")}, ${some(r.brokenStreams, "damaged part")}` : "The structure is complete."}{bad && (bad.length ? ` ${some(bad.length, "page")} cannot be shown: ${bad.slice(0, 20).map((b) => b[0]).join(", ")}.` : " Every page can be drawn.")}</p>
+      <section><h3>Condition of the file</h3><p>{r.missingObjects || r.brokenStreams ? `${some(r.missingObjects, "missing part")}, ${some(r.brokenStreams, "damaged part")}` : "The structure is complete."}{x.fastView && " Arranged for fast web view."}{bad && (bad.length ? ` ${some(bad.length, "page")} cannot be shown: ${bad.slice(0, 20).map((b) => b[0]).join(", ")}.` : " Every page can be drawn.")}</p>
         {task.at !== null ? <Bar at={task.at} text="Drawing every page…" /> : !bad && <Btn small label="Check every page" onClick={async () => setBad(await task.run("check_pages", { doc: p.doc }))} />}</section>
       <Actions><button className="btn primary" onClick={() => done(null)}>Close</button></Actions>
     </>
@@ -183,6 +183,38 @@ const Smaller: Body = ({ p, done }) => {
   );
 };
 
+const Fast: Body = ({ p, done }) => {
+  const [busy, setBusy] = useState(false), t = tabOf(p.doc)!;
+  const go = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const path = await target("Save a fast web view copy", `${stem(t.path)} (web)`, folderOf(t.path));
+    if (!path) return;
+    setBusy(true);
+    for (let dropSignatures = false; ; ) {
+      try {
+        const out = await blocking("Making a copy for the web…", () => call<string>("fast_copy", { doc: p.doc, path, date: today(), dropSignatures }));
+        set((s) => ({ libraryRev: s.libraryRev + 1 }));
+        toast("Saved a copy for fast web view", false, { label: "Open", run: () => void openFile(out) });
+        return done(true);
+      } catch (x) {
+        if (errorOf(x).code === "signed" && !dropSignatures) {
+          dropSignatures = !!(await ask("confirm", { title: "The copy will not be signed", yes: "Save without the signature", danger: true, body: "This document is digitally signed. Rearranging it for the web makes the signature invalid, so the copy keeps only its picture. The signed document stays as it is." }));
+          if (dropSignatures) continue;
+        } else fail(x);
+        return setBusy(false);
+      }
+    }
+  };
+  return (
+    <form onSubmit={go}>
+      <h2>Copy for fast web view</h2>
+      <p>A browser can show the first page of this copy while the rest is still loading. Use it for files you put on a website.</p>
+      <p className="muted">Your document stays as it is. A password stays in place. On this computer the copy opens no faster than the original.</p>
+      <Actions><button type="button" className="btn" disabled={busy} onClick={() => done(null)}>Cancel</button><button className="btn primary" disabled={busy}>Save copy…</button></Actions>
+    </form>
+  );
+};
+
 interface Difference { a: number | null; b: number | null; kind: "same" | "changed" | "added" | "removed"; gone: [number, number][]; new: [number, number][]; look: boolean }
 const Compare: Body = ({ p, done }) => {
   const a = tabOf(p.doc)!, tabs = useStore((s) => s.tabs), [other, setOther] = useState<number | null>(null), [v, setV] = useState<Difference[] | null>(null), [at, setAt] = useState(0), task = useTask();
@@ -221,12 +253,13 @@ const Compare: Body = ({ p, done }) => {
   );
 };
 
-Object.assign(extraDialogs, { inspect: Inspect, protect: Protect, repeated: Repeated, smaller: Smaller, compare: Compare });
+Object.assign(extraDialogs, { inspect: Inspect, protect: Protect, repeated: Repeated, smaller: Smaller, fast: Fast, compare: Compare });
 const before = menuExtras.items;
 menuExtras.items = (t) => [...before(t),
   { label: "Show differences…", run: () => void ask("compare", { doc: t.id }) },
   { label: "Find repeated pages…", run: () => void ask("repeated", { doc: t.id }) },
   { label: "Make a smaller copy…", run: () => void ask("smaller", { doc: t.id }) },
+  { label: "Copy for fast web view…", run: () => void ask("fast", { doc: t.id }) },
   { label: "Password and permissions…", run: () => void ask("protect", { doc: t.id }) },
   { label: "Signatures and contents…", run: () => void ask("inspect", { doc: t.id }) },
 ];

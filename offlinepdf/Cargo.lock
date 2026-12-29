@@ -787,6 +787,7 @@ dependencies = [
  "moxcms 0.9.3",
  "ocr-core",
  "pdf-engine",
+ "pdf-inspect",
  "pulldown-cmark",
  "quick-xml",
  "resvg",

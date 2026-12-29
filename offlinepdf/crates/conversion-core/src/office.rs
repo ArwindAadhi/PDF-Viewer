@@ -1,11 +1,11 @@
 //! LibreOffice as a separate, supervised program. It sees a copy of the file in an empty folder and nothing else is
 //! passed to it; it is ended with everything it started when time runs out or the user stops.
-use crate::{bad, Error, Result};
+use crate::{bad, Result};
 use document_core::kind::Kind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 /// Looks in the given folder first, then where LibreOffice is normally installed.
 pub fn find(own: Option<&Path>) -> Option<PathBuf> {
@@ -97,78 +97,16 @@ pub fn convert(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000); // no console window
-    }
-    let mut child = c.spawn().map_err(io)?;
-    let guard = Group::around(&child);
-    let start = Instant::now();
-    let limit = Duration::from_secs(300);
-    let end = loop {
-        if let Some(s) = child.try_wait().map_err(io)? {
-            break Ok(s);
-        }
-        if stop.load(Ordering::Relaxed) {
-            break Err(Error::Cancelled);
-        }
-        if start.elapsed() > limit {
-            break Err("LibreOffice did not finish within five minutes and was ended.".into());
-        }
-        std::thread::sleep(Duration::from_millis(40));
-    };
-    if end.is_err() {
-        let _ = child.kill();
-    }
-    drop(guard); // ends helpers it may have left behind
-    let _ = child.wait();
-    end?;
+    crate::tool::run(
+        c,
+        None,
+        Duration::from_secs(300),
+        3 << 30,
+        "LibreOffice",
+        stop,
+    )?;
     std::fs::read(out.join(format!("in.{to}"))).map_err(|_| {
         "LibreOffice could not read this file. It may be damaged or protected with a password."
             .into()
     })
-}
-
-/// Windows ends every program in the group when the handle is closed, also if this app crashes.
-#[cfg(windows)]
-struct Group(windows::Win32::Foundation::HANDLE);
-#[cfg(windows)]
-impl Group {
-    fn around(c: &std::process::Child) -> Option<Group> {
-        use std::os::windows::io::AsRawHandle;
-        use windows::Win32::{Foundation::HANDLE, System::JobObjects::*};
-        unsafe {
-            let g = Group(CreateJobObjectW(None, None).ok()?);
-            let mut l = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            l.BasicLimitInformation.LimitFlags =
-                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_JOB_MEMORY;
-            l.JobMemoryLimit = 3 << 30;
-            SetInformationJobObject(
-                g.0,
-                JobObjectExtendedLimitInformation,
-                &l as *const _ as _,
-                std::mem::size_of_val(&l) as u32,
-            )
-            .ok()?;
-            AssignProcessToJobObject(g.0, HANDLE(c.as_raw_handle())).ok()?;
-            Some(g)
-        }
-    }
-}
-#[cfg(windows)]
-impl Drop for Group {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = windows::Win32::Foundation::CloseHandle(self.0);
-        }
-    }
-}
-#[cfg(not(windows))]
-struct Group;
-#[cfg(not(windows))]
-impl Group {
-    fn around(_: &std::process::Child) -> Option<Group> {
-        None
-    }
 }

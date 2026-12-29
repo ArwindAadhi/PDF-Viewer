@@ -17,4 +17,4 @@ Status of Part 11. PASS means tested automatically; "app" means also used in the
 | Smaller copies | PASS, app | Pictures reduced to the resolution at which they are shown, equal data stored once. Scan: 12.6 to 3.0 MB. CMYK and 1-bit pictures are left alone |
 | Differences between two PDFs | PASS, app | Pages are matched, changed words marked; pages with equal words are compared as pictures |
 | Repeated pages | PASS, app | Same picture and same text. Two scans of one sheet are not recognised as equal |
-| Fast web view (linearized) output | NOT IMPLEMENTED | lopdf cannot write it. Such files open normally |
+| Fast web view (linearized) copy | PASS, app | qpdf 12.4.4 (Apache-2.0) as a separate program with limited time and memory, 8 MB, part of the app. Its own check of the tables runs on every copy. Passwords stay and reach qpdf through a pipe, never a command line. A signed document loses its signature in the copy, so the app asks first |

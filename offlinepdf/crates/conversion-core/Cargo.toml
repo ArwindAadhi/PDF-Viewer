@@ -30,3 +30,6 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate-flate
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[dev-dependencies]
+pdf-inspect = { path = "../pdf-inspect" }

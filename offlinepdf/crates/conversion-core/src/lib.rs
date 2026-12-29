@@ -3,6 +3,7 @@
 mod docx;
 mod epub;
 pub mod images;
+pub mod linear;
 mod markup;
 mod ocr;
 pub mod office;
@@ -10,6 +11,7 @@ mod pdf_out;
 mod pdf_text;
 mod sheet;
 mod svg;
+pub mod tool;
 mod xml;
 
 use document_core::kind::Kind;

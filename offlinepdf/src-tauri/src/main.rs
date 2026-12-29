@@ -25,22 +25,22 @@ fn file_args(args: impl Iterator<Item = String>, cwd: &Path) -> Vec<String> {
         .collect()
 }
 
-fn pdfium(handle: &tauri::AppHandle) -> PathBuf {
+/// A file that belongs to the app: from the installation, or from the source folder while developing.
+fn own_file(handle: &tauri::AppHandle, name: &str) -> PathBuf {
     let beside = std::env::current_exe()
         .ok()
-        .and_then(|e| e.parent().map(|d| d.join("pdfium.dll")));
-    let packed = handle
-        .path()
-        .resource_dir()
-        .ok()
-        .map(|d| d.join("pdfium.dll"));
-    let source = cfg!(debug_assertions)
-        .then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("native/pdfium.dll"));
+        .and_then(|e| e.parent().map(|d| d.join(name)));
+    let packed = handle.path().resource_dir().ok().map(|d| d.join(name));
+    let source = cfg!(debug_assertions).then(|| {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("native")
+            .join(name)
+    });
     [packed, beside, source]
         .into_iter()
         .flatten()
         .find(|p| p.is_file())
-        .unwrap_or_else(|| "pdfium.dll".into())
+        .unwrap_or_else(|| name.into())
 }
 
 /// Commands are for the interface only, never for a window that lays out somebody's document.
@@ -127,13 +127,14 @@ fn main() {
                 early_pic: Default::default(),
                 last_width: Default::default(),
                 data: data.clone(),
+                qpdf: own_file(&handle, "qpdf/qpdf.exe"),
             };
             tauri.manage(app);
             std::thread::spawn({
                 let h = handle.clone();
                 move || {
                     let app = h.state::<App>();
-                    app.start_engine(&pdfium(&h));
+                    app.start_engine(&own_file(&h, "pdfium.dll"));
                     app.open_early();
                     std::thread::sleep(std::time::Duration::from_secs(5));
                     app.store.check();
@@ -234,6 +235,7 @@ fn main() {
             inspect::check_pages,
             inspect::compare_documents,
             inspect::smaller_copy,
+            inspect::fast_copy,
         ]))
         .run(tauri::generate_context!())
         .expect("OfflinePDF could not start");

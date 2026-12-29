@@ -1,6 +1,6 @@
 //! Looking into documents: contents, signatures, repeated pages, comparison; and smaller copies.
 use crate::library::not_open;
-use crate::save::{export_with, need, write_file, Progress, COPY};
+use crate::save::{export_with, need, verify, write_file, Progress, COPY};
 use crate::{files, state::*};
 use document_core::compare::{compare, words, Kind, PageIn, Row};
 use document_core::edit::{EditState, PageRef, Uid};
@@ -32,6 +32,8 @@ fn aside<T: Send>(f: impl FnOnce() -> Result<T, String> + Send) -> Res<T> {
 pub struct Inspection {
     report: Report,
     signatures: Vec<Signature>,
+    #[serde(rename = "fastView")]
+    fast_view: bool,
 }
 /// Describes the file as it was opened, without unsaved edits.
 #[tauri::command(async)]
@@ -44,6 +46,7 @@ pub fn inspect_document(app: State<App>, doc: u32) -> Res<Inspection> {
         let pdf = pdf_inspect::load(&bytes, s.password.as_deref())?;
         Ok(Inspection {
             signatures: pdf_inspect::signatures(&bytes, &pdf),
+            fast_view: pdf_inspect::fast_view(&bytes),
             report: pdf_inspect::report(&pdf, locked),
         })
     })
@@ -307,7 +310,7 @@ pub fn smaller_copy(
         dpi: dpi.map(|d| d.clamp(50.0, 600.0)),
         quality,
     });
-    let bytes = export_with(&app, &d, None, &date, shrink)?;
+    let bytes = export_with(&app, &d, None, &date, shrink, true)?;
     let mut r = Smaller {
         path: path.to_string_lossy().into_owned(),
         before,
@@ -319,4 +322,51 @@ pub fn smaller_copy(
         r.path = crate::save::register(&app, &path)?;
     }
     Ok(r)
+}
+
+/// A folder of its own for one task, removed when the task ends in any way.
+struct Folder(PathBuf);
+impl Folder {
+    fn new(app: &App) -> Res<Self> {
+        let mut r = [0u8; 8];
+        getrandom::fill(&mut r).map_err(|e| e.to_string())?;
+        // The start of the app clears "convert", should it ever crash in between.
+        let f = app
+            .data
+            .join(format!("convert/job-w{:016x}", u64::from_le_bytes(r)));
+        std::fs::create_dir_all(&f).map_err(|e| e.to_string())?;
+        Ok(Folder(f))
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+/// Writes a copy, with the unsaved edits, that browsers can show while it is still loading.
+#[tauri::command(async)]
+pub fn fast_copy(
+    app: State<App>,
+    doc: u32,
+    path: PathBuf,
+    date: String,
+    drop_signatures: bool,
+) -> Res<String> {
+    let (d, e) = (app.doc(doc)?, app.engine()?);
+    not_open(&app, &files::canonical(&path).unwrap_or(path.clone()))?;
+    let bytes = export_with(&app, &d, None, &date, None, drop_signatures)?;
+    let password = d.source(0)?.password.clone();
+    let tmp = Folder::new(&app)?;
+    let out = conversion_core::linear::linearize(
+        &app.qpdf,
+        &bytes,
+        password.as_deref(),
+        &tmp.0,
+        &AtomicBool::new(false),
+    )
+    .map_err(|e| e.to_string())?;
+    let pages = lock(&d.session).state().pages.len();
+    verify(&e, &out, password.as_deref(), pages)?;
+    write_file(&path, &out, true)?;
+    crate::save::register(&app, &path)
 }

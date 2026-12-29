@@ -25,6 +25,30 @@ pub fn load(bytes: &[u8], password: Option<&str>) -> Result<Document> {
     Ok(d)
 }
 
+/// Arranged for "fast web view", and not changed since: the file starts with its own length.
+pub fn fast_view(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let find = |k: &[u8]| {
+        head.windows(k.len())
+            .position(|w| w == k)
+            .map(|i| i + k.len())
+    };
+    let Some(at) = find(b"/Linearized") else {
+        return false;
+    };
+    let rest = &head[at..];
+    let Some(l) = rest.windows(2).position(|w| w == b"/L") else {
+        return false;
+    };
+    let n: String = rest[l + 2..]
+        .iter()
+        .skip_while(|c| c.is_ascii_whitespace())
+        .take_while(|c| c.is_ascii_digit())
+        .map(|c| *c as char)
+        .collect();
+    n.parse() == Ok(bytes.len())
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Font {

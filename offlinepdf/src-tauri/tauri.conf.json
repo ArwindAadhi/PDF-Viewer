@@ -25,7 +25,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "native/pdfium.dll": "pdfium.dll"
+      "native/pdfium.dll": "pdfium.dll",
+      "native/qpdf/*": "qpdf/"
     },
     "publisher": "OfflinePDF",
     "shortDescription": "Offline document viewer, editor and converter",

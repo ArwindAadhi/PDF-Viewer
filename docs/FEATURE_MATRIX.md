@@ -33,6 +33,6 @@ BLOCKED: could not be tested here. Conversions: FORMAT_SUPPORT_MATRIX. PDF extra
 | Storage | Migrations, damage check, backup, restore, cache limits, usage | PASS |
 | Printing | Printer, range, copies, edits | PASS to a PDF printer; BLOCKED on paper (no printer here) |
 | Offline | Everything above without the internet | PASS by watching connections; the network was not cut |
-| Fast web view (linearized) output | | NOT IMPLEMENTED |
+| Fast web view (linearized) copy | | PASS |
 | PDF/A and accessibility | | PARTIAL: signs only, no certification |
 | macOS, Android, iOS | | NOT IMPLEMENTED; see ARCHITECTURE |

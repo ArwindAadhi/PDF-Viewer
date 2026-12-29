@@ -190,7 +190,7 @@ pub fn read_sources(e: &Engine, sources: &[Arc<Source>], st: &EditState) -> Res<
 }
 
 /// Opens the finished bytes with the real engine before they are written anywhere.
-fn verify(e: &Engine, bytes: &[u8], password: Option<&str>, pages: usize) -> Res<()> {
+pub fn verify(e: &Engine, bytes: &[u8], password: Option<&str>, pages: usize) -> Res<()> {
     let (id, n) = e
         .open_bytes(bytes.to_vec(), password)
         .map_err(|x| format!("The new file failed its check and was not written: {x}"))?;
@@ -362,7 +362,7 @@ pub fn save_document(app: State<App>, doc: u32, options: SaveOptions) -> Res<Sav
 
 /// Writes chosen pages, with unsaved edits, to a new file. The open document stays as it is.
 fn export(app: &App, d: &OpenDoc, uids: &[Uid], date: &str) -> Res<Vec<u8>> {
-    export_with(app, d, Some(uids), date, None)
+    export_with(app, d, Some(uids), date, None, true)
 }
 /// All pages if `uids` is None.
 pub fn export_with(
@@ -371,6 +371,7 @@ pub fn export_with(
     uids: Option<&[Uid]>,
     date: &str,
     shrink: Option<document_editor::Shrink>,
+    drop_signatures: bool,
 ) -> Res<Vec<u8>> {
     let e = app.engine()?;
     let st = lock(&d.session).state().clone();
@@ -385,7 +386,7 @@ pub fn export_with(
     let o = Options {
         only: uids.map(<[Uid]>::to_vec),
         shrink,
-        drop_signatures: true,
+        drop_signatures,
         title: title_of(&st, &d.path),
         date: date.into(),
         now: pdf_now(),
