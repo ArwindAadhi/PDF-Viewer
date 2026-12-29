@@ -117,11 +117,18 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             // Handlers wait for the engine, so they must not block the interface thread.
             tauri::async_runtime::spawn_blocking(move || {
-                out.respond(protocol::handle(
-                    &app.state::<App>(),
-                    req.uri().path(),
-                    req.uri().query().unwrap_or(""),
-                ));
+                let path = req.uri().path();
+                let r =
+                    protocol::handle(&app.state::<App>(), path, req.uri().query().unwrap_or(""));
+                // For the launch check on a Mac, where nothing can look into the window.
+                if std::env::var_os("OFFLINEPDF_TRACE").is_some() {
+                    eprintln!(
+                        "answer {} {path} {} bytes",
+                        r.status().as_u16(),
+                        r.body().len()
+                    );
+                }
+                out.respond(r);
             });
         })
         .register_uri_scheme_protocol("print", |_, req| webprint::serve(req.uri().path()))

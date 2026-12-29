@@ -37,15 +37,15 @@ jobs:
       - run: bash scripts/get-mac-engine.sh
       - name: Build
         run: npx tauri build --bundles app,dmg --ci
-      - name: Start the app and open a file
-        run: bash tests/mac-launch.sh target/release/bundle/macos/OfflinePDF.app tests/plain.pdf
+      - name: Start the app and open real PDFs
+        run: bash tests/mac-launch.sh target/release/bundle/macos/OfflinePDF.app tests/pdf
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: OfflinePDF-mac-arm64
           path: |
             offlinepdf/target/release/bundle/dmg/*.dmg
-            offlinepdf/mac-launch.png
+            offlinepdf/mac-shots
           if-no-files-found: warn
           retention-days: 14
       # Last, because the app package matters more, and because they need the interface that the build step makes.
