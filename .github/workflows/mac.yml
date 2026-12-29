@@ -1,0 +1,53 @@
+# Builds and tests the Mac version for Apple chips. It costs Actions minutes (a macOS minute costs about ten times a Linux minute), so it never
+# starts by itself: not on a push to a branch and not on a pull request. To start it, push a tag named mac-build-<something>,
+# or use "Run workflow" once this file is on the default branch.
+name: Mac build
+on:
+  workflow_dispatch:
+  push:
+    tags: ["mac-build-*"]
+permissions:
+  contents: read
+concurrency:
+  group: mac-build
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: offlinepdf
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: offlinepdf/package-lock.json
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            offlinepdf/target
+          key: mac-arm64-${{ hashFiles('offlinepdf/Cargo.lock') }}
+          restore-keys: mac-arm64-
+      - run: npm ci
+      - run: bash scripts/get-mac-engine.sh
+      - name: Build
+        run: npx tauri build --bundles app,dmg --ci
+      - name: Start the app and open a file
+        run: bash tests/mac-launch.sh target/release/bundle/macos/OfflinePDF.app tests/plain.pdf
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: OfflinePDF-mac-arm64
+          path: |
+            offlinepdf/target/release/bundle/dmg/*.dmg
+            offlinepdf/mac-launch.png
+          if-no-files-found: warn
+          retention-days: 14
+      # Last, because the app package matters more, and because they need the interface that the build step makes.
+      - name: Tests of the shared core
+        run: cargo test --release --workspace --lib
