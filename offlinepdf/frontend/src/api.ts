@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { MAC } from "./platform";
 import type { AppError } from "./types";
 
 export const call = <T,>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
@@ -13,12 +14,14 @@ export const errorOf = (e: unknown): AppError =>
 let n = 0;
 export const newId = (p = "r") => `${p}${Date.now().toString(36)}${(n++).toString(36)}`;
 
-export const ORIGIN = "http://doc.localhost";
+/** Windows and Android give own address schemes a host name instead. */
+export const ORIGIN = MAC ? "doc://localhost" : "http://doc.localhost";
 export interface Picture { bitmap: ImageBitmap; complete: boolean; source: string }
 
 /** Fetches one page picture. Aborting also stops the render in Rust. */
 /** Not through `Response.blob()`: WebView2 keeps the data of every such blob until the app ends. */
 async function decode(data: ArrayBuffer, type: string): Promise<ImageBitmap> {
+  if (!("ImageDecoder" in window)) return createImageBitmap(new Blob([data], { type }));
   const d = new ImageDecoder({ data, type });
   try {
     const { image } = await d.decode();

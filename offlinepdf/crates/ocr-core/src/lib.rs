@@ -135,9 +135,15 @@ pub fn find_tesseract(own: Option<&Path>) -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("ProgramFiles") {
         v.push(Path::new(&p).join("Tesseract-OCR"));
     }
-    v.into_iter()
-        .map(|d| d.join("tesseract.exe"))
-        .find(|p| p.is_file())
+    if cfg!(target_os = "macos") {
+        v.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    let program = if cfg!(windows) {
+        "tesseract.exe"
+    } else {
+        "tesseract"
+    };
+    v.into_iter().map(|d| d.join(program)).find(|p| p.is_file())
 }
 
 /// Several languages of one engine can be joined with "+": "tesseract:eng+tam". Windows takes one at a time.

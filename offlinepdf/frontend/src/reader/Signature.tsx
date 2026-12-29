@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { open as pick } from "@tauri-apps/plugin-dialog";
+import { pick } from "../files";
 import { ChevronDown, Signature as Icon, Trash2 } from "lucide-react";
 import { call, ORIGIN } from "../api";
 import { activeTab, ask, fail, set } from "../store";

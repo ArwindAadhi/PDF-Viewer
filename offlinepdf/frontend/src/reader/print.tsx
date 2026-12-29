@@ -3,6 +3,8 @@ import { call, channel, errorOf, newId } from "../api";
 import { ask, fail, hooks, toast, useStore } from "../store";
 import { Actions } from "../ui/Dialogs";
 import { extraDialogs } from "../ui/extra";
+import { WINDOWS } from "../platform";
+import { blocking } from "./save";
 import { parsePages } from "./PageTools";
 
 interface Printer { name: string; default: boolean; color: boolean; duplex: boolean; maxCopies: number }
@@ -56,4 +58,6 @@ function PrintDialog({ p, done }: { p: { doc: number }; done: (v: unknown) => vo
   );
 }
 extraDialogs.print = PrintDialog;
-hooks.print = (id) => void ask("print", { doc: id });
+hooks.print = WINDOWS ? (id) => void ask("print", { doc: id }) : (id) =>
+  // Android's own print window, or Preview on a Mac, offers printers, pages and copies.
+  void blocking("Preparing to print…", () => call("print_copy", { doc: id, date: new Date().toLocaleDateString() })).catch(fail);

@@ -6,12 +6,13 @@ import { ask, edit, fail, goTo, patchTab, setUi, showHit, useStore } from "../st
 import type { Bookmark, OutlineNode, PageView, Tab } from "../types";
 import { Btn } from "../ui/bits";
 import { followLink } from "./actions";
+import { keyName, PHONE } from "../platform";
 import { AnnotList } from "./AnnotList";
 import { PageTools } from "./PageTools";
 
 export function SidePanel({ tab }: { tab: Tab }) {
   const ui = useStore((s) => s.ui);
-  const hasHits = !!tab.search?.query;
+  const hasHits = !!tab.search?.query, wide = PHONE ? Math.min(420, Math.round(innerWidth * 0.86)) : ui.panelWidth;
   const tabs = [["pages", "Pages"], ["outline", "Contents"], ["marks", "Bookmarks"], ["annots", "Notes"], ...(hasHits ? [["search", "Results"]] : [])];
   const at = tabs.some((t) => t[0] === ui.panelTab) ? ui.panelTab : "pages";
   const drag = (e: React.PointerEvent) => {
@@ -22,17 +23,17 @@ export function SidePanel({ tab }: { tab: Tab }) {
     window.addEventListener("pointerup", up);
   };
   return (
-    <aside className="panel" style={{ width: ui.panelWidth }} aria-label="Side panel">
+    <>{PHONE && <div className="shade" onClick={() => setUi({ panel: false })} />}<aside className="panel" style={{ width: wide }} aria-label="Side panel">
       <div className="paneltabs" role="tablist">
         {tabs.map(([k, name]) => <button key={k} role="tab" aria-selected={at === k} className={at === k ? "on" : ""} onClick={() => setUi({ panelTab: k })}>{name}</button>)}
       </div>
-      {at === "pages" && <Thumbs tab={tab} width={ui.panelWidth} />}
+      {at === "pages" && <Thumbs tab={tab} width={wide} />}
       {at === "outline" && <Outline tab={tab} />}
       {at === "marks" && <Marks tab={tab} />}
       {at === "annots" && <AnnotList tab={tab} />}
       {at === "search" && <Results tab={tab} />}
       <div className="grip" onPointerDown={drag} role="separator" aria-orientation="vertical" aria-label="Resize panel" />
-    </aside>
+    </aside></>
   );
 }
 
@@ -84,12 +85,16 @@ function Thumbs({ tab, width }: { tab: Tab; width: number }) {
     }
     anchor.current = i;
     if (e.ctrlKey) return patchTab(tab.id, (t) => ({ picked: t.picked.includes(uid) ? t.picked.filter((x) => x !== uid) : [...t.picked, uid] }));
+    // On a phone the first tap goes to the page and a long press starts choosing pages.
+    if (PHONE && tab.picked.length) return patchTab(tab.id, (t) => ({ picked: t.picked.includes(uid) ? t.picked.filter((x) => x !== uid) : [...t.picked, uid] }));
     patchTab(tab.id, { picked: [] });
     goTo(tab.id, i);
+    if (PHONE) setUi({ panel: false });
   };
   // Pointer-based dragging: native drag events are taken by the window's file drop handler.
   const grab = (e: React.PointerEvent, i: number) => {
-    if (e.button !== 0) return;
+    // A finger scrolls the list; pages are moved with "Move pages" there.
+    if (e.button !== 0 || e.pointerType === "touch") return;
     const x0 = e.clientX, y0 = e.clientY;
     let to: number | null = null;
     const move = (m: PointerEvent) => {
@@ -121,7 +126,7 @@ function Thumbs({ tab, width }: { tab: Tab; width: number }) {
     const on = tab.picked.includes(p.uid);
     cells.push(
       <button key={p.uid} className={`thumb ${i === tab.view.page ? "now" : ""} ${on ? "picked" : ""}`} aria-label={`Page ${i + 1}${on ? ", selected" : ""}`} aria-current={i === tab.view.page ? "page" : undefined} data-thumb={i}
-        style={{ left: 12 + (i % cols) * cw, top: Math.floor(i / cols) * rh, width: cw, height: rh }} onClick={(e) => click(e, i)} onPointerDown={(e) => grab(e, i)}>
+        style={{ left: 12 + (i % cols) * cw, top: Math.floor(i / cols) * rh, width: cw, height: rh }} onClick={(e) => click(e, i)} onPointerDown={(e) => grab(e, i)} onContextMenu={() => PHONE && patchTab(tab.id, { picked: [p.uid] })}>
         <span className="pic" style={{ width: w, height: h }}><Thumb doc={tab.id} page={p} w={w} h={h} /></span><span>{i + 1}</span>
       </button>,
     );
@@ -173,7 +178,7 @@ function Node({ n, tab, depth }: { n: OutlineNode; tab: Tab; depth: number }) {
 
 function Marks({ tab }: { tab: Tab }) {
   const change = (id: number, title: string | null) => call<Bookmark[]>("edit_bookmark", { doc: tab.id, id, title }).then((marks) => patchTab(tab.id, { marks })).catch(fail);
-  if (!tab.marks.length) return <div className="empty">No bookmarks yet. Press Ctrl+B to bookmark the page you are reading. Bookmarks stay in this app and do not change the file.</div>;
+  if (!tab.marks.length) return <div className="empty">No bookmarks yet. {PHONE ? "Use the menu above" : keyName("Press Ctrl+B")} to bookmark the page you are reading. Bookmarks stay in this app and do not change the file.</div>;
   return (
     <ul className="scroll list">
       {tab.marks.map((m) => (

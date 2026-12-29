@@ -1,5 +1,6 @@
 //! Lays out web pages as PDF with the WebView2 that also shows the interface. The page runs no scripts, may load
 //! nothing, and its window has no access to the app's commands.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 use crate::state::lock;
 use conversion_core::{Error, Paper, Result};
 use std::collections::HashMap;

@@ -1,4 +1,4 @@
-import { open as pick, save as pickSave } from "@tauri-apps/plugin-dialog";
+import { pick, pickSave } from "../files";
 import { ArrowDown, ArrowUp, FilePlus2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call, channel, errorOf, newId } from "../api";
@@ -7,6 +7,7 @@ import type { OutlineNode, Saved, Tab } from "../types";
 import { Btn } from "../ui/bits";
 import { Actions } from "../ui/Dialogs";
 import { extraDialogs } from "../ui/extra";
+import { PHONE } from "../platform";
 import { menuExtras } from "./extras";
 import { menuPages, parsePages } from "./PageTools";
 
@@ -147,7 +148,7 @@ function SplitDialog({ p, done }: { p: { doc: number }; done: (v: unknown) => vo
     try {
       const out = await call<string[]>("split_document", { doc: t.id, parts: list, folder, date: today(), id, on });
       set((s) => ({ libraryRev: s.libraryRev + 1 }));
-      toast(out.length < list.length ? `Stopped after ${out.length} of ${list.length} files` : `Made ${out.length} files`, false, out[0] ? { label: "Show in folder", run: () => void call("reveal", { path: out[0] }).catch(fail) } : undefined);
+      toast(out.length < list.length ? `Stopped after ${out.length} of ${list.length} files` : `Made ${out.length} files`, false, out[0] && !PHONE ? { label: "Show in folder", run: () => void call("reveal", { path: out[0] }).catch(fail) } : undefined);
       done(true);
     } catch (x) {
       fail(x);
@@ -164,7 +165,7 @@ function SplitDialog({ p, done }: { p: { doc: number }; done: (v: unknown) => vo
         {outline.length > 0 && <label className="check"><input type="radio" name="way" checked={way === "contents"} onChange={() => setWay("contents")} /> One file per chapter in the contents</label>}
       </div>
       <p className="muted" role="status">{run ? run.text : typeof list === "string" ? list : `${list.length} ${list.length === 1 ? "file" : "files"}. Existing files are never replaced.`}</p>
-      <Actions><button type="button" className="btn" onClick={() => (run ? void call("cancel", { ids: [run.id] }) : done(null))}>{run ? "Stop" : "Cancel"}</button><button className="btn primary" disabled={typeof list === "string" || !!run}>Choose folder and split</button></Actions>
+      <Actions><button type="button" className="btn" onClick={() => (run ? void call("cancel", { ids: [run.id] }) : done(null))}>{run ? "Stop" : "Cancel"}</button><button className="btn primary" disabled={typeof list === "string" || !!run}>{PHONE ? "Split" : "Choose folder and split"}</button></Actions>
     </form>
   );
 }
@@ -244,7 +245,13 @@ function MergeDialog({ p, done }: { p: { paths: string[] }; done: (v: unknown) =
 }
 export const merge = (paths: string[] = []) => ask("merge", { paths });
 
-extraDialogs.saveway = ({ p, done }) => (
+extraDialogs.saveway = PHONE ? ({ p, done }) => (
+  <>
+    <h2>Save changes to {p.name}?</h2>
+    <p>They are saved in OfflinePDF. The file you opened from the phone stays as it was. Use "Save to phone" or "Share" to pass the result on.</p>
+    <Actions><button className="btn" onClick={() => done(null)}>Cancel</button><button className="btn" onClick={() => done("copy")}>Save as new…</button><button className="btn primary" data-focus onClick={() => done("replace")}>Save</button></Actions>
+  </>
+) : ({ p, done }) => (
   <>
     <h2>Save changes to {p.name}?</h2>
     <p>You can replace the original file, or keep it and save a copy with your changes.</p>

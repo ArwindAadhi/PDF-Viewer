@@ -4,6 +4,7 @@ import { call } from "../api";
 import { fail, openFile, patchTab, search, set, setUi, showHit, tabOf, toast, useStore, closeTab, flushView } from "../store";
 import type { Tab } from "../types";
 import { Btn } from "../ui/bits";
+import { WINDOWS } from "../platform";
 import { present } from "../commands";
 import { copySelection } from "./actions";
 import { AnnotBar } from "./AnnotBar";
@@ -72,7 +73,7 @@ export function Reader({ tab }: { tab: Tab }) {
       {full && <Toolbar tab={tab} />}
       {full && annotBar && <AnnotBar tab={tab} />}
       <DiskNotice tab={tab} />
-      {full && tab.form === 2 && <div className="notice" role="note"><span className="grow">This is an XFA form. Its fields are shown in a view of their own.</span><Btn small label="Fill in the form…" onClick={() => set({ xfa: tab.id })} /></div>}
+      {full && WINDOWS && tab.form === 2 && <div className="notice" role="note"><span className="grow">This is an XFA form. Its fields are shown in a view of their own.</span><Btn small label="Fill in the form…" onClick={() => set({ xfa: tab.id })} /></div>}
       <div className="body">
         {full && panel && <SidePanel key={tab.id} tab={tab} />}
         <div className="stage" onPointerUp={up}>
@@ -81,7 +82,7 @@ export function Reader({ tab }: { tab: Tab }) {
           {tab.sel && tool === "select" && full && (
             <div className="selactions"><Btn icon={<Copy size={15} />} label="Copy" onClick={() => copySelection(tab.id)} /><Btn icon={<Highlighter size={15} />} label="Highlight" onClick={() => markSelection(tab.id, "highlight").then(() => patchTab(tab.id, { sel: null }))} /></div>
           )}
-          {!full && <button className="exit" onClick={() => (chrome === "present" ? present(false) : set({ chrome: "full" }))}>{chrome === "present" ? "End presentation" : "Leave reading mode"} (Esc)</button>}
+          {!full && <button className="exit" onClick={() => (chrome === "present" ? present(false) : set({ chrome: "full" }))}>{chrome === "present" ? "End presentation" : "Leave reading mode"}{WINDOWS ? " (Esc)" : ""}</button>}
         </div>
         {full && other && (
           <div className="stage second">

@@ -454,7 +454,7 @@ pub fn edit_bookmark(
 
 /// Opens a web or mail link in the default program. The interface asks the reader first.
 #[tauri::command(async)]
-pub fn open_link(url: String) -> Res<()> {
+pub fn open_link(app: tauri::AppHandle, url: String) -> Res<()> {
     let low = url.trim().to_ascii_lowercase();
     if !["http://", "https://", "mailto:"]
         .iter()
@@ -463,10 +463,16 @@ pub fn open_link(url: String) -> Res<()> {
     {
         return Err("Only web and e-mail links can be opened.".into());
     }
-    open::that_detached(url.trim()).map_err(|e| e.to_string().into())
+    #[cfg(target_os = "android")]
+    return crate::phone::link(&app, url.trim());
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        open::that_detached(url.trim()).map_err(|e| e.to_string().into())
+    }
 }
 
-/// Shows a file in Explorer.
+/// Shows a file in Explorer or Finder.
 #[tauri::command(async)]
 pub fn reveal(path: String) -> Res<()> {
     let p = files::canonical(Path::new(&path))?;
@@ -478,8 +484,16 @@ pub fn reveal(path: String) -> Res<()> {
             .spawn()
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(&p)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(any(windows, target_os = "macos", mobile)))]
     open::that_detached(p.parent().unwrap_or(&p)).map_err(|e| e.to_string())?;
+    #[cfg(mobile)]
+    let _ = p;
     Ok(())
 }
 

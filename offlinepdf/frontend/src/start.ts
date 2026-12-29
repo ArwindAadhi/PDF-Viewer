@@ -5,6 +5,8 @@ import { call } from "./api";
 import { ask, closeMany, confirm, fail, flushView, get, hooks, openFile, patchTab, set, setUi, tabOf, toast } from "./store";
 import type { DocRow, DocState, UiSettings } from "./types";
 import { applyState } from "./store";
+import { PHONE } from "./platform";
+import { startPhone } from "./phone";
 import { openPaths } from "./commands";
 
 interface Startup { settings: { ui?: Partial<UiSettings>; tabs?: { paths: string[]; active: string | null }; closed?: { path: string; name: string }[] }; files: string[]; recents: DocRow[]; recoverable: string[]; databaseReplaced: string | null; version: string }
@@ -30,6 +32,7 @@ export async function start() {
     fail(e);
   }
 
+  if (PHONE) return startPhone();
   await listen("open-files", async () => {
     const s = await call<Startup>("startup");
     await openPaths(s.files);

@@ -5,6 +5,7 @@ import { ask, get, goTo, hooks, set, setFit, setUi, setView, undo, useStore } fr
 import type { Tab } from "../types";
 import { Btn, Item, Menu } from "../ui/bits";
 import { viewports } from "./Viewport";
+import { PHONE } from "../platform";
 import { menuExtras } from "./extras";
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8];
@@ -45,14 +46,14 @@ export function Toolbar({ tab }: { tab: Tab }) {
     <div className="toolbar" role="toolbar" aria-label="Document tools">
       <Btn icon={<PanelLeft size={18} />} tip="Side panel (F4)" on={ui.panel} onClick={() => setUi({ panel: !ui.panel })} />
       <span className="sep" />
-      <Btn icon={<ArrowLeftToLine size={16} />} tip="First page (Home)" disabled={view.page === 0} onClick={() => goTo(id, 0)} />
-      <Btn icon={<ChevronLeft size={18} />} tip="Previous page (Left)" disabled={view.page === 0} onClick={() => viewports.get(id)?.step(-1)} />
+      {!PHONE && <><Btn icon={<ArrowLeftToLine size={16} />} tip="First page (Home)" disabled={view.page === 0} onClick={() => goTo(id, 0)} />
+      <Btn icon={<ChevronLeft size={18} />} tip="Previous page (Left)" disabled={view.page === 0} onClick={() => viewports.get(id)?.step(-1)} /></>}
       <PageBox tab={tab} />
-      <Btn icon={<ChevronRight size={18} />} tip="Next page (Right)" disabled={view.page === last} onClick={() => viewports.get(id)?.step(1)} />
-      <Btn icon={<ArrowRightToLine size={16} />} tip="Last page (End)" disabled={view.page === last} onClick={() => goTo(id, last)} />
+      {!PHONE && <>      <Btn icon={<ChevronRight size={18} />} tip="Next page (Right)" disabled={view.page === last} onClick={() => viewports.get(id)?.step(1)} />
+      <Btn icon={<ArrowRightToLine size={16} />} tip="Last page (End)" disabled={view.page === last} onClick={() => goTo(id, last)} /></>}
       <span className="sep" />
-      <Btn icon={<Minus size={16} />} tip="Zoom out (Ctrl+-)" onClick={() => viewports.get(id)?.zoomBy(1 / 1.2)} />
-      <Menu tip="Zoom" button={<><span className="zoom">{Math.round(zoom * 100)}%</span><ChevronDown size={13} /></>}>
+      {!PHONE && <Btn icon={<Minus size={16} />} tip="Zoom out (Ctrl+-)" onClick={() => viewports.get(id)?.zoomBy(1 / 1.2)} />}
+      {!PHONE && <><Menu tip="Zoom" button={<><span className="zoom">{Math.round(zoom * 100)}%</span><ChevronDown size={13} /></>}>
         <Item on={view.fit === "width"} keys="Ctrl+0" onClick={() => setFit(id, "width")}>Fit width</Item>
         <Item on={view.fit === "page"} keys="Ctrl+1" onClick={() => setFit(id, "page")}>Fit page</Item>
         <hr />
@@ -70,25 +71,32 @@ export function Toolbar({ tab }: { tab: Tab }) {
         <Item on={!view.continuous} onClick={() => setView(id, { continuous: false })}>One screen at a time</Item>
         <hr />
         {(["normal", "sepia", "dark"] as const).map((p) => <Item key={p} on={ui.paper === p} onClick={() => setUi({ paper: p })}>{{ normal: "White paper", sepia: "Sepia paper", dark: "Dark paper" }[p]}</Item>)}
-      </Menu>
+      </Menu></>}
       <span className="grow" />
-      <Btn icon={<MousePointer2 size={16} />} tip="Select text (V)" on={tool === "select"} onClick={() => set({ tool: "select" })} />
-      <Btn icon={<Hand size={16} />} tip="Hand (H)" on={tool === "hand"} onClick={() => set({ tool: "hand" })} />
+      {!PHONE && <><Btn icon={<MousePointer2 size={16} />} tip="Select text (V)" on={tool === "select"} onClick={() => set({ tool: "select" })} />
+        <Btn icon={<Hand size={16} />} tip="Hand (H)" on={tool === "hand"} onClick={() => set({ tool: "hand" })} /></>}
       <Btn icon={<Pencil size={16} />} label="Annotate" on={annotBar} onClick={() => set({ annotBar: !annotBar, tool: "select", selected: null })} />
       <span className="sep" />
       <Btn icon={<Undo2 size={17} />} tip="Undo (Ctrl+Z)" disabled={!tab.state.canUndo} onClick={() => undo(id)} />
-      <Btn icon={<Redo2 size={17} />} tip="Redo (Ctrl+Y)" disabled={!tab.state.canRedo} onClick={() => undo(id, true)} />
+      {!PHONE && <Btn icon={<Redo2 size={17} />} tip="Redo (Ctrl+Y)" disabled={!tab.state.canRedo} onClick={() => undo(id, true)} />}
       {menuExtras.canSave && <Btn icon={<Save size={17} />} tip="Save (Ctrl+S)" disabled={!tab.state.dirty} onClick={() => hooks.save(id)} />}
-      <Btn icon={<Printer size={17} />} tip="Print (Ctrl+P)" onClick={() => hooks.print(id)} />
+      {!PHONE && <Btn icon={<Printer size={17} />} tip="Print (Ctrl+P)" onClick={() => hooks.print(id)} />}
       <span className="sep" />
-      <Btn icon={marked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />} tip={marked ? "Remove bookmark (Ctrl+B)" : "Bookmark this page (Ctrl+B)"} on={marked} onClick={toggleBookmark} />
+      {!PHONE && <Btn icon={marked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />} tip={marked ? "Remove bookmark (Ctrl+B)" : "Bookmark this page (Ctrl+B)"} on={marked} onClick={toggleBookmark} />}
       <Btn icon={<Search size={17} />} tip="Find (Ctrl+F)" on={searchOpen} onClick={() => set({ searchOpen: !searchOpen })} />
       <Menu tip="More" align="right" button={<MoreHorizontal size={18} />}>
+        {PHONE && <>
+          {tab.state.canRedo && <Item onClick={() => undo(id, true)}><Redo2 size={15} /> Redo</Item>}
+          <Item onClick={toggleBookmark}><Bookmark size={15} /> {marked ? "Remove bookmark" : "Bookmark this page"}</Item>
+          <Item onClick={() => setFit(id, "width")}><Maximize size={15} /> Fit width</Item>
+          <Item onClick={() => setView(id, { continuous: !view.continuous })}><Columns2 size={15} /> {view.continuous ? "One page at a time" : "Continuous scrolling"}</Item>
+          <Item onClick={() => setUi({ paper: ui.paper === "dark" ? "normal" : "dark" })}><BookOpen size={15} /> {ui.paper === "dark" ? "White paper" : "Dark paper"}</Item>
+        </>}
         <Item keys="Ctrl+H" onClick={() => set({ chrome: "reading" })}><BookOpen size={15} /> Reading mode</Item>
-        <Item keys="F11" onClick={() => setFullscreen(true)}><Maximize size={15} /> Full screen</Item>
-        <Item keys="F5" onClick={() => present(true)}><Presentation size={15} /> Present</Item>
-        {tabs.length > 1 && <hr />}
-        {split === null ? tabs.filter((t) => t.id !== id).slice(0, 8).map((t) => <Item key={t.id} onClick={() => set({ split: t.id })}><Columns2 size={15} /> Compare with {t.name}</Item>) : <>
+        {!PHONE && <><Item keys="F11" onClick={() => setFullscreen(true)}><Maximize size={15} /> Full screen</Item>
+          <Item keys="F5" onClick={() => present(true)}><Presentation size={15} /> Present</Item></>}
+        {tabs.length > 1 && !PHONE && <hr />}
+        {PHONE ? null : split === null ? tabs.filter((t) => t.id !== id).slice(0, 8).map((t) => <Item key={t.id} onClick={() => set({ split: t.id })}><Columns2 size={15} /> Compare with {t.name}</Item>) : <>
           <Item on={sync} onClick={() => set({ syncScroll: !get().syncScroll })}>Turn pages together</Item>
           <Item onClick={() => set({ split: null })}>Close split view</Item>
         </>}

@@ -20,6 +20,7 @@ const fn font(file: &'static str, bold: bool) -> Candidate {
     }
 }
 /// In order of preference; later ones cover scripts that Arial lacks.
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 static FONTS: [Candidate; 16] = [
     font("arial.ttf", false),
     font("arialbd.ttf", true),
@@ -38,14 +39,71 @@ static FONTS: [Candidate; 16] = [
     font("DejaVuSans.ttf", false),
     font("NotoSans-Regular.ttf", false),
 ];
+#[cfg(target_os = "macos")]
+static FONTS: [Candidate; 5] = [
+    font("Supplemental/Arial.ttf", false),
+    font("Supplemental/Arial Bold.ttf", true),
+    // Covers most scripts, Devanagari and Chinese included.
+    font("Supplemental/Arial Unicode.ttf", false),
+    font("Helvetica.ttc", false),
+    font("Apple Symbols.ttf", false),
+];
+/// Phones carry one file for each script. Names differ between versions of Android; missing files are passed over.
+#[cfg(target_os = "android")]
+static FONTS: [Candidate; 38] = [
+    font("Roboto-Regular.ttf", false),
+    font("Roboto-Bold.ttf", true),
+    font("RobotoStatic-Regular.ttf", false),
+    font("DroidSans.ttf", false),
+    font("NotoSansDevanagari-VF.ttf", false),
+    font("NotoSansDevanagari-Regular.otf", false),
+    font("NotoSansDevanagari-Regular.ttf", false),
+    font("NotoSansTamil-VF.ttf", false),
+    font("NotoSansTamil-Regular.otf", false),
+    font("NotoSansTamil-Regular.ttf", false),
+    font("NotoSansTelugu-VF.ttf", false),
+    font("NotoSansTelugu-Regular.ttf", false),
+    font("NotoSansKannada-VF.ttf", false),
+    font("NotoSansKannada-Regular.ttf", false),
+    font("NotoSansMalayalam-VF.ttf", false),
+    font("NotoSansMalayalam-Regular.otf", false),
+    font("NotoSansMalayalam-Regular.ttf", false),
+    font("NotoSansBengali-VF.ttf", false),
+    font("NotoSansBengali-Regular.otf", false),
+    font("NotoSansBengali-Regular.ttf", false),
+    font("NotoSansGujarati-VF.ttf", false),
+    font("NotoSansGujarati-Regular.ttf", false),
+    font("NotoSansGurmukhi-VF.ttf", false),
+    font("NotoSansGurmukhi-Regular.ttf", false),
+    font("NotoSansOriya-Regular.ttf", false),
+    font("NotoSansSinhala-VF.ttf", false),
+    font("NotoSansSinhala-Regular.otf", false),
+    font("NotoNaskhArabic-Regular.ttf", false),
+    font("NotoSansHebrew-Regular.ttf", false),
+    font("NotoSansThai-Regular.ttf", false),
+    font("NotoSansKhmer-VF.ttf", false),
+    font("NotoSansLao-Regular.ttf", false),
+    font("NotoSansMyanmar-Regular.otf", false),
+    font("NotoSansEthiopic-VF.ttf", false),
+    font("NotoSansArmenian-VF.ttf", false),
+    font("NotoSansGeorgian-VF.ttf", false),
+    font("NotoSansSymbols-Regular-Subsetted.ttf", false),
+    font("NotoSansCJK-Regular.ttc", false),
+];
 impl Candidate {
     fn load(&self) -> Option<&(Face<'static>, &'static [u8])> {
         self.face
             .get_or_init(|| {
-                let dir = std::env::var_os("WINDIR").map_or_else(
-                    || "/usr/share/fonts/truetype/dejavu".into(),
-                    |w| std::path::PathBuf::from(w).join("Fonts"),
-                );
+                let dir: std::path::PathBuf = if cfg!(target_os = "android") {
+                    "/system/fonts".into()
+                } else if cfg!(target_os = "macos") {
+                    "/System/Library/Fonts".into()
+                } else {
+                    std::env::var_os("WINDIR").map_or_else(
+                        || "/usr/share/fonts/truetype/dejavu".into(),
+                        |w| std::path::PathBuf::from(w).join("Fonts"),
+                    )
+                };
                 // Kept for the life of the process, like every font a program uses.
                 let data: &'static [u8] =
                     Box::leak(std::fs::read(dir.join(self.file)).ok()?.into_boxed_slice());

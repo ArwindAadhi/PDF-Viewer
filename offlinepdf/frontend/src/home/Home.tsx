@@ -4,6 +4,7 @@ import { call } from "../api";
 import { openDialog } from "../commands";
 import { features } from "../features";
 import { fail, set, useStore } from "../store";
+import { keyName, PHONE } from "../platform";
 import type { DocRow } from "../types";
 import { when } from "../ui/bits";
 import { merge } from "../reader/save";
@@ -24,12 +25,12 @@ export function Home() {
     <div className="screen">
       <h1>Home</h1>
       <div className="quick">
-        <button onClick={openDialog}><FolderOpen size={20} /><b>Open a PDF</b><span>Ctrl+O, or drop files anywhere</span></button>
-        <button onClick={() => importDialog(true)}><FolderInput size={20} /><b>Add a folder</b><span>List its documents in your library</span></button>
+        <button onClick={openDialog}><FolderOpen size={20} /><b>Open a PDF</b><span>{PHONE ? "From this phone or a cloud app" : keyName("Ctrl+O, or drop files anywhere")}</span></button>
+        {!PHONE && <button onClick={() => importDialog(true)}><FolderInput size={20} /><b>Add a folder</b><span>List its documents in your library</span></button>}
         <button onClick={() => merge()}><Combine size={20} /><b>Merge PDFs</b><span>Join files, or only some of their pages</span></button>
         {features.Convert && <button onClick={() => set({ screen: "convert" })}><Wand2 size={20} /><b>Convert files</b><span>PDF, Office, pictures and text</span></button>}
       </div>
-      {!rows.length && <div className="empty big"><FileText size={34} /><h2>Your documents will appear here</h2><p>Everything stays on this computer. Nothing is uploaded.</p></div>}
+      {!rows.length && <div className="empty big"><FileText size={34} /><h2>Your documents will appear here</h2><p>Everything stays on this {PHONE ? "phone" : "computer"}. Nothing is uploaded.</p></div>}
       {reading.length > 0 && <section><h2>Continue reading</h2><div className="cards">{reading.map((r) => <Card key={r.id} r={r} progress />)}</div></section>}
       {pinned.length > 0 && <section><h2>Pinned</h2><div className="cards">{pinned.map((r) => <Card key={r.id} r={r} />)}</div></section>}
       {recent.length > 0 && <section><h2>Recently opened <button className="textbtn" onClick={() => set({ screen: "recent" })}>See all</button></h2><div className="cards">{recent.slice(0, 8).map((r) => <Card key={r.id} r={r} />)}</div></section>}

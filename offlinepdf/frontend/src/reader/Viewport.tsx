@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { charAt, GAP, layout, MAX_ZOOM, MIN_ZOOM, PT, rowAt, toPage, toView, type Layout } from "../geometry";
+import { pinch } from "../platform";
 import { get, goTo, patchTab, set, setView, tabOf, useStore } from "../store";
 import type { Tab } from "../types";
 import { metas, texts } from "./cache";
@@ -202,8 +203,27 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
     const c = charAt(text.boxes, ux, uy, within / k, true, meta.geom.rot);
     return c < 0 ? null : [slot.index, c];
   };
+  /** A finger scrolls. Held still on a word it selects it, and moving on from there selects more. */
+  const press = useRef<{ t: number; x: number; y: number } | null>(null);
+  const release = () => (press.current && clearTimeout(press.current.t), (press.current = null));
   const down = async (e: React.PointerEvent) => {
     onFocus?.();
+    if (e.pointerType === "touch" && tool === "select") {
+      release();
+      if (!e.isPrimary || (e.target as Element).closest("button, input, textarea, select, .annot")) return;
+      if (get().selected) set({ selected: null });
+      const ev = { clientX: e.clientX, clientY: e.clientY };
+      press.current = { x: e.clientX, y: e.clientY, t: window.setTimeout(async () => {
+        press.current = null;
+        const at = await spot(ev, 24);
+        if (!at) return patchTab(id, { sel: null });
+        const word = await expand(id, at, 2);
+        patchTab(id, { sel: word });
+        drag.current = { mode: "sel", a: word.a };
+        navigator.vibrate?.(10);
+      }, 420) };
+      return;
+    }
     if (e.button === 1 || (tool === "hand" && e.button === 0)) {
       const el = box.current!;
       drag.current = { mode: "hand", x: e.clientX, y: e.clientY, sl: el.scrollLeft, st: el.scrollTop };
@@ -233,8 +253,9 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
   };
   const busy = useRef(false);
   const move = async (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d) return;
+    const d = drag.current, p = press.current;
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) release();
+    if (!d || pinch.on) return;
     if (d.mode === "hand") {
       box.current!.scrollLeft = d.sl - (e.clientX - d.x);
       box.current!.scrollTop = d.st - (e.clientY - d.y);
@@ -249,7 +270,61 @@ export function Viewport({ tab, active, onFocus }: { tab: Tab; active: boolean; 
     busy.current = false;
     if (at && drag.current === d) patchTab(id, { sel: { a: d.a, b: at } });
   };
-  const up = () => (drag.current = null);
+  const up = (e: React.PointerEvent) => {
+    // A tap on the page puts an old selection away.
+    if (press.current && e.type === "pointerup" && tabOf(id)?.sel) patchTab(id, { sel: null });
+    release();
+    drag.current = null;
+  };
+  // Two fingers zoom and move. The listener must be able to stop the browser from scrolling, so React's cannot be used.
+  useEffect(() => {
+    const el = box.current!;
+    type Two = { d: number; x: number; y: number };
+    let last = null as Two | null, next = null as Two | null, frame = 0;
+    const at = (e: TouchEvent) => {
+      const [a, b] = [e.touches[0], e.touches[1]], r = el.getBoundingClientRect();
+      return { d: Math.max(20, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), x: (a.clientX + b.clientX) / 2 - r.left, y: (a.clientY + b.clientY) / 2 - r.top };
+    };
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      release();
+      pinch.on = true;
+      drag.current = null;
+      last = at(e);
+    };
+    const go = (e: TouchEvent) => {
+      if (drag.current?.mode === "sel" && e.cancelable) e.preventDefault();
+      if (!last || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      next = at(e);
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        if (!last || !next) return;
+        el.scrollLeft -= next.x - last.x;
+        el.scrollTop -= next.y - last.y;
+        if (Math.abs(next.d / last.d - 1) > 0.004) zoomBy(next.d / last.d, [next.x, next.y]);
+        else next.d = last.d;
+        last = next;
+      });
+    };
+    const end = (e: TouchEvent) => {
+      if (e.touches.length < 2) last = next = null;
+      // Fingers rarely leave at the same moment, and the last one must not draw or select.
+      if (!e.touches.length) setTimeout(() => (pinch.on = false));
+    };
+    el.addEventListener("touchstart", start, { passive: false });
+    el.addEventListener("touchmove", go, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", go);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [zoomBy]);
 
   const slots = [];
   if (l) {

@@ -5,6 +5,11 @@ edition.workspace = true
 publish.workspace = true
 description = "Offline document viewer, editor and converter"
 
+# Android and iOS load the app as a library; the program for computers only calls it.
+[lib]
+name = "offlinepdf_app"
+crate-type = ["cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 
@@ -23,11 +28,13 @@ getrandom = "0.3"
 tauri = { version = "2.13", features = [] }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 tauri-plugin-dialog = "2.9"
-tauri-plugin-single-instance = "2.5"
 serde.workspace = true
 serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "bmp", "gif", "rayon"] }
 blake3 = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2.5"
 open = "5"
 trash = "5"
 

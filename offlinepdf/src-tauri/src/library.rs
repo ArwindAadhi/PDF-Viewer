@@ -285,6 +285,22 @@ pub fn transfer(app: State<App>, ids: Vec<i64>, folder: String, copy: bool) -> R
     Ok(problems)
 }
 
+/// Phones have no bin. What is deleted there is the app's own copy; the interface says so before.
+#[cfg(mobile)]
+fn discard(app: &App, p: &Path) -> std::io::Result<()> {
+    let folder = app.data.join("files/documents");
+    match files::canonical(p) {
+        Ok(c) if files::canonical(&folder).is_ok_and(|f| c.starts_with(f)) => {
+            std::fs::remove_file(c)
+        }
+        _ => Err(std::io::ErrorKind::PermissionDenied.into()),
+    }
+}
+#[cfg(desktop)]
+fn discard(_: &App, p: &Path) -> Result<(), trash::Error> {
+    trash::delete(p)
+}
+
 /// Sends files to the Recycle Bin.
 #[tauri::command(async)]
 pub fn recycle(app: State<App>, ids: Vec<i64>) -> Res<Vec<String>> {
@@ -293,7 +309,7 @@ pub fn recycle(app: State<App>, ids: Vec<i64>) -> Res<Vec<String>> {
         let d = app.store.get(id)?;
         let p = PathBuf::from(&d.path);
         let r = not_open(&app, &p).and_then(|_| {
-            trash::delete(&p).map_err(|e| {
+            discard(&app, &p).map_err(|e| {
                 format!("{} could not be moved to the Recycle Bin: {e}", d.name).into()
             })
         });

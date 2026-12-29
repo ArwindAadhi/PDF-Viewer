@@ -1,4 +1,4 @@
-import { open as pick, save as pickSave } from "@tauri-apps/plugin-dialog";
+import { pick, pickSave } from "../files";
 import { useEffect, useState } from "react";
 import { call, errorOf } from "../api";
 import { ask, fail, openFile, set, tabOf, toast } from "../store";
@@ -6,6 +6,7 @@ import type { Rect, Tab } from "../types";
 import { Btn } from "../ui/bits";
 import { Actions, type Body } from "../ui/Dialogs";
 import { extraDialogs } from "../ui/extra";
+import { WINDOWS } from "../platform";
 import { menuExtras } from "./extras";
 import { blocking, folderOf, stem, target, today } from "./save";
 import type { StoredImage } from "./Signature";
@@ -143,6 +144,9 @@ const NewCert: Body = ({ p, done }) => {
 
 Object.assign(extraDialogs, { sign: Sign, newcert: NewCert });
 const start = (t: Tab) => void ask("sign", { doc: t.id });
-menuExtras.sign = start;
-const before = menuExtras.items;
-menuExtras.items = (t) => [...before(t), { label: "Sign with a certificate…", run: () => start(t) }];
+// Only Windows has the certificate functions this needs, so it is not offered elsewhere.
+if (WINDOWS) {
+  menuExtras.sign = start;
+  const before = menuExtras.items;
+  menuExtras.items = (t) => [...before(t), { label: "Sign with a certificate…", run: () => start(t) }];
+}

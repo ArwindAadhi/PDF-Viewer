@@ -1,4 +1,5 @@
 //! Printing through the Windows spooler. Pages are drawn by PDFium straight onto the printer.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 use crate::{save, state::*};
 use document_editor::{build, Options, Protection};
 use serde::{Deserialize, Serialize};
@@ -296,6 +297,57 @@ pub fn printers() -> Res<Vec<Printer>> {
     Ok(vec![])
 }
 
+/// What is printed is what saving would write, with annotations and form values made part of the page.
+pub fn printable(app: &App, d: &OpenDoc, date: &str) -> Res<Vec<u8>> {
+    let e = app.engine()?;
+    let st = lock(&d.session).state().clone();
+    let sources = lock(&d.sources).clone();
+    let o = Options {
+        protection: Protection::Remove,
+        flatten: true,
+        drop_signatures: true,
+        title: save::title_of(&st, &d.path),
+        date: date.into(),
+        now: save::pdf_now(),
+        ..Default::default()
+    };
+    let host = save::AppHost {
+        app,
+        engine: e.clone(),
+        sources: sources.clone(),
+    };
+    Ok(build(
+        save::read_sources(&e, &sources, &st)?,
+        &st,
+        &o,
+        &host,
+    )?)
+}
+
+/// Hands a flattened copy to the printing window of the system: Android's own, or Preview on a Mac.
+#[cfg(not(windows))]
+#[tauri::command(async)]
+pub fn print_copy(handle: tauri::AppHandle, app: State<App>, doc: u32, date: String) -> Res<()> {
+    use tauri::Manager;
+    let d = app.doc(doc)?;
+    save::need(&app.engine()?, &*d.source(0)?, 4, "printing")?;
+    let bytes = printable(&app, &d, &date)?;
+    let dir = handle.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let dir = dir.join("out");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(crate::files::name(&d.path));
+    save::write_file(&path, &bytes, true)?;
+    #[cfg(target_os = "android")]
+    crate::phone::print(&handle, &path)?;
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Preview"])
+        .arg(&path)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub fn print_document(
     app: State<App>,
@@ -322,24 +374,7 @@ pub fn print_document(
             total: job.pages.len(),
             name: "Preparing".into(),
         });
-        // What is printed is what saving would write, with annotations and form values made part of the page.
-        let o = Options {
-            protection: Protection::Remove,
-            flatten: true,
-            drop_signatures: true,
-            title: save::title_of(&st, &d.path),
-            date: job.date.clone(),
-            now: save::pdf_now(),
-            ..Default::default()
-        };
-        let host = save::AppHost {
-            app: &app,
-            engine: e.clone(),
-            sources: sources.clone(),
-        };
-        let built =
-            save::read_sources(&e, &sources, &st).and_then(|f| Ok(build(f, &st, &o, &host)?));
-        let (handle, own) = match built {
+        let (handle, own) = match printable(&app, &d, &job.date) {
             Ok(b) => (e.open_bytes(b, None)?.0, true),
             // An unedited file that cannot be rewritten can still be printed as it is.
             Err(_) if !d.state().dirty => (sources[0].engine, false),

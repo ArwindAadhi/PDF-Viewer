@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { keyName } from "../platform";
 
 export function Btn({ icon, label, on, tip, small, ...p }: { icon?: ReactNode; label?: string; tip?: string; on?: boolean; small?: boolean } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children">) {
   return (
-    <button type="button" title={tip ?? label} aria-label={label ? undefined : tip} aria-pressed={on} {...p} className={`btn ${on ? "on" : ""} ${icon && !label ? "icon" : ""} ${small ? "small" : ""} ${p.className ?? ""}`}>
+    <button type="button" title={keyName(tip ?? label ?? "")} aria-label={label ? undefined : tip} aria-pressed={on} {...p} className={`btn ${on ? "on" : ""} ${icon && !label ? "icon" : ""} ${small ? "small" : ""} ${p.className ?? ""}`}>
       {icon}{label && <span>{label}</span>}
     </button>
   );
@@ -37,7 +38,7 @@ export function Menu({ button, children, align = "left", tip }: { button: ReactN
   );
 }
 export const Item = ({ children, on, keys, ...p }: { on?: boolean; keys?: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-  <button type="button" role={on === undefined ? "menuitem" : "menuitemradio"} aria-checked={on} className={`item ${on ? "on" : ""}`} {...p}><span>{children}</span>{keys && <kbd>{keys}</kbd>}</button>
+  <button type="button" role={on === undefined ? "menuitem" : "menuitemradio"} aria-checked={on} className={`item ${on ? "on" : ""}`} {...p}><span>{children}</span>{keys && <kbd>{keyName(keys)}</kbd>}</button>
 );
 
 export const size = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);

@@ -1,4 +1,4 @@
-import { open as pick } from "@tauri-apps/plugin-dialog";
+import { pick } from "./files";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call } from "./api";
 import { offerRecovery } from "./start";

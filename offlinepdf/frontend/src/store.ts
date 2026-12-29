@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { call, channel, errorOf, newId } from "./api";
+import { PHONE } from "./platform";
 import type { DocRow, DocState, Fit, Opened, SearchBatch, Tab, UiSettings, View } from "./types";
 
 export type Screen = "home" | "recent" | "all" | "favorites" | "collections" | "convert" | "settings";
@@ -16,7 +17,7 @@ const style = (color: string, width = 2, opacity = 1, size = 12): ToolStyle => (
 let state: State = {
   ready: false, version: "", screen: "home", tabs: [], active: null, split: null, syncScroll: false, recents: [], closed: [], toasts: [], dialogs: [],
   chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, blocking: null, xfa: null, diagnostics: false,
-  ui: { theme: "system", paper: "normal", background: null, panel: true, panelTab: "pages", panelWidth: 256, memoryMb: 256, diskMb: 256, restoreTabs: true, defaultFit: "width", officeFolder: "", tesseractFolder: "", ocrLanguage: "" },
+  ui: { theme: "system", paper: "normal", background: null, panel: !PHONE, panelTab: "pages", panelWidth: 256, memoryMb: PHONE ? 64 : 256, diskMb: PHONE ? 64 : 256, restoreTabs: true, defaultFit: "width", officeFolder: "", tesseractFolder: "", ocrLanguage: "" },
   styles: {
     highlight: style("#ffd84d", 1, 0.45), underline: style("#2e7d4f", 1.2), strikeout: style("#c8372d", 1.2), ink: style("#1f4fa3", 2), marker: style("#ffd84d", 12, 0.4),
     text: style("#1a1a1a", 1, 1, 14), note: style("#f2b632", 1), rect: style("#c8372d", 2), ellipse: style("#c8372d", 2), line: style("#c8372d", 2), arrow: style("#c8372d", 2),

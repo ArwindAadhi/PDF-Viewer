@@ -4,6 +4,10 @@
 mod win;
 #[cfg(windows)]
 pub use win::{create_self_signed, Identity, Store};
+#[cfg(not(windows))]
+mod none;
+#[cfg(not(windows))]
+pub use none::{create_self_signed, Identity, Store};
 
 use serde::Serialize;
 

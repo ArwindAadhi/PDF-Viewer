@@ -31,7 +31,7 @@ pub fn describe(p: &Path, e: &std::io::Error) -> String {
     match e.kind() {
         NotFound => format!("{n} was not found. It may have been moved, renamed or deleted."),
         PermissionDenied => format!(
-            "Windows did not allow access to {n}. It may be read-only or open in another program."
+            "Access to {n} was not allowed. It may be read-only or open in another program."
         ),
         _ => format!("{n} could not be read: {e}"),
     }

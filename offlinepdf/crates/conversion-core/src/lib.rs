@@ -124,7 +124,11 @@ pub fn targets(kind: Kind, office: bool) -> Vec<Target> {
         Kind::Svg => ["pdf", "png", "jpg", "webp"].map(|e| Some(t(e, Native, ""))).to_vec(),
         Kind::Unknown => vec![],
     };
-    v.into_iter().flatten().collect()
+    // Pages of flowing text are laid out by WebView2, which only Windows has.
+    v.into_iter()
+        .flatten()
+        .filter(|t| cfg!(windows) || !matches!(t.how, Browser))
+        .collect()
 }
 
 #[derive(Clone, Debug, Deserialize)]

@@ -28,20 +28,32 @@ target and renames it. The original is replaced only after the user chose that. 
 ## Threads
 Engine thread; 16 command threads; separate threads for page pictures and page details; 2 conversion workers.
 
-## Other systems (nothing of this was run: no Mac and no phone here)
-| | macOS | Android | iOS |
-|---|---|---|---|
-| Interface (Tauri 2) | supported, WebKit | supported, WebView | supported, WebKit |
-| PDFium library | prebuilt files exist | prebuilt files exist | static linking needed; loading at run time as done now is not allowed for shipped apps |
-| File access | paths work; `read_at` for Unix is written | content addresses instead of paths: open, save and library need a new layer | same, with document pickers |
-| Page pictures | `ImageDecoder` depends on the WebKit version and needs a fallback | likely works | as macOS |
-| Printing | missing (Windows only) | missing | missing |
-| HTML, Markdown, EPUB to PDF | missing (uses WebView2 printing) | missing | missing |
-| Text recognition | Tesseract as a program, or Apple Vision (new code) | no separate programs; ML Kit or a linked Tesseract (new code) | Apple Vision (new code) |
-| LibreOffice | works as a program, limits per process need new code | not possible | not possible |
-| Signature check | missing (Windows CryptoAPI) | missing | missing |
-| Memory | as Windows | caches must shrink to about 64 MB | same |
+## Other systems
+The same Rust core and the same interface serve every system. What differs sits behind `cfg` in Rust and behind
+`frontend/src/platform.ts`; a function that cannot work on a system is not shown there.
 
-Windows-only code sits behind `cfg(windows)` in `print.rs`, `webprint.rs`, `office.rs`, `winocr.rs`, `signature.rs`.
-Judgement: macOS is a port of medium size (printing, page layout, signatures, signing the app). Phones are feasible as a reader
-with notes and page editing; they need their own layout and file layer, and most conversions would be missing.
+| | macOS (Apple chips) | Android (64-bit ARM, version 7 and later) | iOS |
+|---|---|---|---|
+| State | code written, never compiled or run: no Mac here | app package built; not run on a phone yet | not built |
+| PDFium | `libpdfium.dylib` in the app, from `scripts/get-mac-engine.sh` | `libpdfium.so` in the package | must be linked statically; loading at run time is not allowed for shipped apps |
+| Files | paths, as on Windows | the system's picker; see below | the same way as Android, with document pickers |
+| Page pictures | `createImageBitmap` where `ImageDecoder` is missing | as on Windows | as macOS |
+| Printing | a flattened copy opens in Preview | a flattened copy goes to Android's print window | missing |
+| Conversions | native ones, and those of LibreOffice if installed; no page layout of HTML, Markdown and e-books | none | none |
+| Text recognition | Tesseract if installed | none | none |
+| Checking signatures, signing, XFA forms, fast web view | missing | missing | missing |
+
+### Files on Android (`phone.rs`, `Phone.kt`, `files.ts`, `phone.tsx`)
+Android gives an app no paths to other people's files. The picker, "Open with" and "Share" therefore hand over copies, which
+are kept in the app's private folder; from there on everything works with paths as on Windows. The file on the phone is never
+changed. Results leave the app through "Share", "Save to phone" and "Print". The same file opened again continues the earlier
+copy as long as that was not changed. Names from other apps are cleaned, addresses of the app itself are refused, and only
+documents and temporary files can be handed out, never the library. Android backups of the app are switched off.
+
+### Touch
+One finger scrolls, two fingers zoom, a long press selects a word and can be drawn further. With a drawing tool one finger
+draws and two still zoom. Menus open from the bottom, the side panel lies over the page, "back" closes one thing at a time.
+
+### iOS
+Nothing in the shared code stands against it, but building needs a Mac with Xcode and an Apple developer account. Left to do:
+PDFium as a static library behind the same functions, a Swift counterpart of `Phone.kt`, and tests on a device.

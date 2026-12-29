@@ -10,6 +10,7 @@ import { Reader } from "./reader/Reader";
 import { closeMany, closeTab, dismiss, get, reopenClosed, saveTabs, set, tabOf, useStore, type Screen } from "./store";
 import { call } from "./api";
 import { features } from "./features";
+import { PHONE, SHOW_FILE } from "./platform";
 
 class Guard extends Component<{ children: ReactNode }, { e: Error | null }> {
   state = { e: null as Error | null };
@@ -69,8 +70,10 @@ export const tabMenu = (id: number) => [
   { label: "Close all", run: () => closeMany(get().tabs.map((t) => t.id)) },
   { label: "Reopen closed tab", off: !get().closed.length, run: reopenClosed },
   { label: "Compare side by side", off: get().active === id || get().active === null, run: () => set({ split: id }) },
-  { label: "Show in Explorer", run: () => call("reveal", { path: tabOf(id)!.path }) },
-  { label: "Copy file path", run: () => navigator.clipboard.writeText(tabOf(id)!.path) },
+  ...(PHONE ? [] : [
+    { label: SHOW_FILE, run: () => call("reveal", { path: tabOf(id)!.path }) },
+    { label: "Copy file path", run: () => navigator.clipboard.writeText(tabOf(id)!.path) },
+  ]),
 ];
 
 const NAV: [Screen, string, ReactNode][] = [
@@ -83,7 +86,7 @@ function Main() {
     <div className="main">
       <nav aria-label="Main">
         <button className="btn primary wide" onClick={openDialog}><FolderOpen size={16} /><span>Open PDF</span></button>
-        {NAV.filter((n) => n[0] !== "convert" || features.Convert).map(([k, name, icon]) => <button key={k} className={`nav ${screen === k ? "on" : ""}`} aria-current={screen === k ? "page" : undefined} onClick={() => set({ screen: k })}>{icon}{name}</button>)}
+        {NAV.filter((n) => (n[0] !== "convert" || features.Convert) && !(PHONE && n[0] === "recent")).map(([k, name, icon]) => <button key={k} className={`nav ${screen === k ? "on" : ""}`} aria-current={screen === k ? "page" : undefined} onClick={() => set({ screen: k })}>{icon}{PHONE && k === "all" ? "Documents" : name}</button>)}
       </nav>
       <main>
         <Guard key={screen}>

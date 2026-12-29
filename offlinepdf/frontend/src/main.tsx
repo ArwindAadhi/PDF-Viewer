@@ -6,6 +6,7 @@ import "./reader/save";
 import "./reader/inspect";
 import "./reader/sign";
 import "./convert/Convert";
+import "./phone";
 import { start } from "./start";
 import { get, openFile, timings } from "./store";
 

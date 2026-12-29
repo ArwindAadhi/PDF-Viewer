@@ -1,3 +1,4 @@
+import { PHONE, pinch } from "../platform";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { ORIGIN } from "../api";
@@ -99,7 +100,7 @@ export function AnnotLayer({ tab, page, geom, scale, meta }: Props) {
     }
   };
   const down = (e: React.PointerEvent) => {
-    if (e.button !== 0 || !drawing) return;
+    if (e.button !== 0 || !drawing || !e.isPrimary) return;
     e.stopPropagation();
     e.preventDefault();
     if (typing) return commit();
@@ -124,6 +125,7 @@ export function AnnotLayer({ tab, page, geom, scale, meta }: Props) {
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
+    if (pinch.on) return setLive(null), void (drag.current = null);
     if (d.ids) return erase(e);
     const p = at(e);
     if (d.base) return setLive(transform(d.base, d.from, p, d.handle, geom, e.shiftKey));
@@ -203,8 +205,8 @@ export function AnnotLayer({ tab, page, geom, scale, meta }: Props) {
             );
           })}
           {list.map((a) => (
-            <g key={a.id} data-annot={a.id} className={`annot ${a.kind === "highlight" ? "soft" : ""}`} opacity={a.opacity} onPointerDown={(e) => grab(e, a, a.id)} onDoubleClick={() => (a.kind === "text" || a.kind === "note") && setTyping(a)}>
-              {["ink", "marker", "line", "arrow"].includes(a.kind) && <path className="hitarea" d={a.strokes!.map(path).join("")} strokeWidth={Math.max(a.width, 10)} />}
+            <g key={a.id} data-annot={a.id} className={`annot ${a.id === selected ? "chosen" : ""} ${a.kind === "highlight" ? "soft" : ""}`} opacity={a.opacity} onPointerDown={(e) => grab(e, a, a.id)} onDoubleClick={() => (a.kind === "text" || a.kind === "note") && setTyping(a)}>
+              {["ink", "marker", "line", "arrow"].includes(a.kind) && <path className="hitarea" d={a.strokes!.map(path).join("")} strokeWidth={Math.max(a.width, PHONE ? 20 / scale : 10)} />}
               {["rect", "ellipse", "text", "underline", "strikeout"].includes(a.kind) && <rect className="hitarea" x={a.rect[0]} y={a.rect[1]} width={a.rect[2] - a.rect[0]} height={a.rect[3] - a.rect[1]} strokeWidth={6} />}
               <Shape a={a} geom={geom} />
               {a.text && a.kind !== "text" && <title>{a.text}</title>}
@@ -212,10 +214,10 @@ export function AnnotLayer({ tab, page, geom, scale, meta }: Props) {
           ))}
           {box && !typing && <rect className="selbox" x={box[0] - 2} y={box[1] - 2} width={box[2] - box[0] + 4} height={box[3] - box[1] + 4} vectorEffect="non-scaling-stroke" />}
           {canResize && !typing && [0, 1, 2, 3].map((i) => {
-            const n = 5 / scale, hx = i % 2 ? sel.rect[2] : sel.rect[0], hy = i > 1 ? sel.rect[3] : sel.rect[1];
+            const n = (PHONE ? 11 : 5) / scale, hx = i % 2 ? sel.rect[2] : sel.rect[0], hy = i > 1 ? sel.rect[3] : sel.rect[1];
             return <rect key={i} className="handle" x={hx - n} y={hy - n} width={n * 2} height={n * 2} onPointerDown={(e) => grab(e, sel, sel.id, i)} />;
           })}
-          {sel && (sel.kind === "line" || sel.kind === "arrow") && [0, 1].map((i) => <circle key={i} className="handle" cx={sel.strokes![0][i ? 2 : 0]} cy={sel.strokes![0][i ? 3 : 1]} r={5 / scale} onPointerDown={(e) => grab(e, sel, sel.id, 10 + i)} />)}
+          {sel && (sel.kind === "line" || sel.kind === "arrow") && [0, 1].map((i) => <circle key={i} className="handle" cx={sel.strokes![0][i ? 2 : 0]} cy={sel.strokes![0][i ? 3 : 1]} r={(PHONE ? 11 : 5) / scale} onPointerDown={(e) => grab(e, sel, sel.id, 10 + i)} />)}
         </g>
       </svg>
       {box && !typing && tool === "select" && <SelBar x={rectToView(geom, box)} scale={scale} onDelete={() => void remove(tab.id, selected!)} note={storedSel?.contents || (sel?.kind !== "text" ? sel?.text : "") || ""} />}

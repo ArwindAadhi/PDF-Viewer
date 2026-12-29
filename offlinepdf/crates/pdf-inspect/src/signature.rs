@@ -1,4 +1,5 @@
 //! Digital signatures, checked with the cryptography of Windows and without any network access.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 use crate::{dict, get, name, text};
 use lopdf::{Document, ObjectId};
 use serde::Serialize;

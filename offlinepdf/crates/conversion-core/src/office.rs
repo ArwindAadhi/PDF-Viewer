@@ -22,9 +22,18 @@ pub fn find(own: Option<&Path>) -> Option<PathBuf> {
             v.push(Path::new(&p).join("LibreOffice/program"));
         }
     }
-    v.into_iter()
-        .map(|d| d.join("soffice.exe"))
-        .find(|p| p.is_file())
+    if cfg!(target_os = "macos") {
+        let inside = "Contents/MacOS";
+        let given: Vec<_> = own.iter().map(|o| o.join(inside)).collect();
+        v.extend(given);
+        v.push(Path::new("/Applications/LibreOffice.app").join(inside));
+    }
+    let program = if cfg!(windows) {
+        "soffice.exe"
+    } else {
+        "soffice"
+    };
+    v.into_iter().map(|d| d.join(program)).find(|p| p.is_file())
 }
 
 /// No macros, no active content, no links to other places, no questions.

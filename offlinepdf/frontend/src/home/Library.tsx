@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { open as pick } from "@tauri-apps/plugin-dialog";
+import { pick } from "../files";
 import { ArrowDownUp, ChevronDown, Copy, FileImage, FileSpreadsheet, FileText, FolderPlus, LayoutGrid, List, MoreHorizontal, Pencil, Pin, Plus, Presentation, Search, Star, Trash2 } from "lucide-react";
 import { call, channel, newId, ORIGIN } from "../api";
 import { openers } from "../commands";
 import { features } from "../features";
 import { offerRecovery } from "../start";
 import { ask, confirm, fail, openFile, set, toast, useStore, type Screen } from "../store";
+import { BIN, PHONE, SHOW_FILE } from "../platform";
 import type { DocRow } from "../types";
 import { merge } from "../reader/save";
 import { loadInfo, targetsOf, useQueue } from "../convert/queue";
@@ -140,7 +141,7 @@ export function Library({ mode }: { mode: Screen }) {
       <Item onClick={() => act("flag", { ids: [r.id], flag: "pinned", on: !r.pinned })}><Pin size={14} /> {r.pinned ? "Unpin" : "Pin to Home"}</Item>
       <Item onClick={() => setPicked(new Set([r.id]))}>Select</Item>
       <Item onClick={async () => { const name = await ask<string>("prompt", { title: "Rename file", label: "New name", value: r.name, yes: "Rename" }); if (name && name !== r.name) void act("rename_file", { id: r.id, name }); }}><Pencil size={14} /> Rename…</Item>
-      <Item onClick={() => call("reveal", { path: r.path }).catch(fail)}>Show in Explorer</Item>
+      {!PHONE && <Item onClick={() => call("reveal", { path: r.path }).catch(fail)}>{SHOW_FILE}</Item>}
       <Item onClick={() => ask("filedetails", { r })}>Details</Item>
     </Menu>
   );
@@ -163,9 +164,9 @@ export function Library({ mode }: { mode: Screen }) {
         {features.Convert && targets.length > 0 && <select aria-label="Can be converted to" value={into} onChange={(e) => setInto(e.target.value)}><option value="">Any conversion</option>{targets.map((t) => <option key={t} value={t}>Converts to {t.toUpperCase()}</option>)}</select>}
         {tags.length > 0 && <select aria-label="Tag" value={tag} onChange={(e) => setTag(e.target.value)}><option value="">All tags</option>{tags.map((t) => <option key={t}>{t}</option>)}</select>}
         {mode !== "recent" && <Menu tip="Sort" button={<><ArrowDownUp size={15} />{SORTS[look.sort]}<ChevronDown size={13} /></>}>{(Object.keys(SORTS) as SortKey[]).map((k) => <Item key={k} on={look.sort === k} onClick={() => setLook(look.sort === k ? { down: !look.down } : { sort: k, down: k !== "name" && k !== "kind" })}>{SORTS[k]}{look.sort === k ? (look.down ? ", descending" : ", ascending") : ""}</Item>)}</Menu>}
-        <Btn icon={<LayoutGrid size={16} />} tip="Grid" on={look.grid} onClick={() => setLook({ grid: true })} /><Btn icon={<List size={16} />} tip="List" on={!look.grid} onClick={() => setLook({ grid: false })} />
+        {!PHONE && <><Btn icon={<LayoutGrid size={16} />} tip="Grid" on={look.grid} onClick={() => setLook({ grid: true })} /><Btn icon={<List size={16} />} tip="List" on={!look.grid} onClick={() => setLook({ grid: false })} /></>}
         <span className="grow" />
-        {mode === "all" && <Menu tip="Add documents" align="right" button={<><FolderPlus size={16} />Add<ChevronDown size={13} /></>}><Item onClick={() => importDialog(false)}>Add files…</Item><Item onClick={() => importDialog(true)}>Add a folder…</Item></Menu>}
+        {mode === "all" && <Menu tip="Add documents" align="right" button={<><FolderPlus size={16} />Add<ChevronDown size={13} /></>}><Item onClick={() => importDialog(false)}>Add files…</Item>{!PHONE && <Item onClick={() => importDialog(true)}>Add a folder…</Item>}</Menu>}
         <Menu tip="Library tools" align="right" button={<MoreHorizontal size={17} />}>
           <Item onClick={buildIndex} disabled={!!index}>Make text searchable</Item>
           <Item onClick={async () => { if (dups) return setDups(null); const d = await call<number[][]>("duplicates").catch((e) => (fail(e), null)); if (d && !d.length) toast("No duplicate files found"); else setDups(d); }}>{dups ? "Show all files" : "Find duplicate files"}</Item>
@@ -192,9 +193,10 @@ export function Library({ mode }: { mode: Screen }) {
           </Menu>
           {features.Convert && <Btn small label="Convert…" onClick={() => { openers.other(chosen.map((r) => r.path)); }} />}
           {chosen.length > 1 && chosen.every((r) => r.kind === "pdf") && <Btn small label="Merge…" onClick={() => merge(chosen.map((r) => r.path))} />}
-          <Btn small icon={<Copy size={14} />} label="Copy to…" onClick={() => transfer(true)} /><Btn small label="Move to…" onClick={() => transfer(false)} />
-          <Btn small label="Remove from library" onClick={async () => { if (await confirm("Remove from the library?", `${chosen.length} ${chosen.length === 1 ? "entry is" : "entries are"} removed with their tags, bookmarks and reading position. The files stay on disk.`, "Remove")) void act("remove_entries", { ids }); }} />
-          <Btn small icon={<Trash2 size={14} />} label="Delete files" onClick={async () => { if (await confirm(`Move ${chosen.length} ${chosen.length === 1 ? "file" : "files"} to the Recycle Bin?`, chosen.slice(0, 8).map((r) => r.path).join("\n") + (chosen.length > 8 ? `\nand ${chosen.length - 8} more` : ""), "Move to Recycle Bin", true)) void act("recycle", { ids }, "Moved to the Recycle Bin"); }} />
+          {!PHONE && <><Btn small icon={<Copy size={14} />} label="Copy to…" onClick={() => transfer(true)} /><Btn small label="Move to…" onClick={() => transfer(false)} /></>}
+          {!PHONE && <Btn small label="Remove from library" onClick={async () => { if (await confirm("Remove from the library?", `${chosen.length} ${chosen.length === 1 ? "entry is" : "entries are"} removed with their tags, bookmarks and reading position. The files stay on disk.`, "Remove")) void act("remove_entries", { ids }); }} />}
+          <Btn small icon={<Trash2 size={14} />} label="Delete files" onClick={async () => { const n = `${chosen.length} ${chosen.length === 1 ? "file" : "files"}`, which = chosen.slice(0, 8).map((r) => (PHONE ? r.name : r.path)).join("\n") + (chosen.length > 8 ? `\nand ${chosen.length - 8} more` : "");
+            if (PHONE ? await confirm(`Delete ${n} from OfflinePDF?`, `${which}\n\nThis cannot be undone. Files that you opened from other places on the phone stay there, without the changes you made here.`, "Delete", true) : await confirm(`Move ${n} to the ${BIN}?`, which, `Move to ${BIN}`, true)) void act("recycle", { ids }, PHONE ? "Deleted" : `Moved to the ${BIN}`); }} />
           <span className="grow" /><Btn small label="Select all" onClick={() => setPicked(new Set(list.map((r) => r.id)))} /><Btn small label="Clear" onClick={() => setPicked(new Set())} />
         </div>
       )}

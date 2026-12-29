@@ -10,6 +10,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::http::{Response, StatusCode};
 
+/// The address of the interface, which alone may read the answers.
+const PAGE: &str = if cfg!(any(target_os = "macos", target_os = "ios")) {
+    "tauri://localhost"
+} else {
+    "http://tauri.localhost"
+};
 type Reply = Response<Cow<'static, [u8]>>;
 /// Pages slower than this get a small picture on disk for the next time.
 const SLOW: Duration = Duration::from_millis(60);
@@ -18,7 +24,7 @@ fn reply(status: StatusCode, mime: &str, complete: bool, source: &str, body: Vec
     Response::builder()
         .status(status)
         .header("Content-Type", mime)
-        .header("Access-Control-Allow-Origin", "http://tauri.localhost")
+        .header("Access-Control-Allow-Origin", PAGE)
         .header("Access-Control-Expose-Headers", "x-complete, x-source")
         .header("Cache-Control", "no-store")
         .header("x-complete", if complete { "1" } else { "0" })

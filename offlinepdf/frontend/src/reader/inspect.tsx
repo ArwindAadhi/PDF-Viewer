@@ -1,4 +1,4 @@
-import { open as pick, save as pickSave } from "@tauri-apps/plugin-dialog";
+import { pick, pickSave } from "../files";
 import { useEffect, useRef, useState } from "react";
 import { call, channel, errorOf, fetchPage, newId } from "../api";
 import { lineRects, rectToView } from "../geometry";
@@ -7,6 +7,7 @@ import type { Geom, PageView, Tab } from "../types";
 import { Btn, size } from "../ui/bits";
 import { Actions, type Body } from "../ui/Dialogs";
 import { extraDialogs } from "../ui/extra";
+import { WINDOWS } from "../platform";
 import { menuExtras } from "./extras";
 import { blocking, folderOf, save, stem, target, today } from "./save";
 
@@ -259,7 +260,8 @@ menuExtras.items = (t) => [...before(t),
   { label: "Show differences…", run: () => void ask("compare", { doc: t.id }) },
   { label: "Find repeated pages…", run: () => void ask("repeated", { doc: t.id }) },
   { label: "Make a smaller copy…", run: () => void ask("smaller", { doc: t.id }) },
-  { label: "Copy for fast web view…", run: () => void ask("fast", { doc: t.id }) },
+  // Made by qpdf, which only comes with the Windows version.
+  WINDOWS ? { label: "Copy for fast web view…", run: () => void ask("fast", { doc: t.id }) } : null,
   { label: "Password and permissions…", run: () => void ask("protect", { doc: t.id }) },
   { label: "Signatures and contents…", run: () => void ask("inspect", { doc: t.id }) },
 ];

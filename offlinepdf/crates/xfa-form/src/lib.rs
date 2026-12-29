@@ -1,6 +1,7 @@
 //! XFA forms. They are programs as much as documents: they contain scripts, and the engine for them is large.
 //! So they run in a process of their own that has no access to files, to the network or to other programs. It gets
 //! the document through a pipe and returns pictures and the data that was filled in.
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 pub mod host;
 #[cfg(windows)]
 mod sandbox;

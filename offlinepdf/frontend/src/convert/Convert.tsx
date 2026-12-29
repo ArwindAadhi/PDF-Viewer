@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { FilePlus2, FolderOpen, X } from "lucide-react";
-import { open as pick } from "@tauri-apps/plugin-dialog";
+import { pick } from "../files";
 import { call } from "../api";
 import { openers } from "../commands";
 import { features } from "../features";
 import { settingsExtras } from "../home/extras";
+import { PHONE } from "../platform";
 import { menuExtras } from "../reader/extras";
 import { hooks, fail, openFile, saveUi, set, setUi, toast, useStore } from "../store";
 import { Btn, size, when } from "../ui/bits";
@@ -154,10 +155,13 @@ function OfficeSettings() {
 }
 
 export const convertFiles = (paths: string[], prefer?: string) => (set({ screen: "convert", active: null }), addFiles(paths, prefer));
-features.Convert = Convert;
-settingsExtras.push(OfficeSettings);
-openers.other = (p) => void convertFiles(p);
-hooks.busy = isBusy;
 const before = menuExtras.items;
 const saved = (t: { state: { dirty: boolean } }) => t.state.dirty && toast("The last saved version is used. Save first to include your newest edits.");
-menuExtras.items = (t) => [...before(t), { label: "Recognize text (OCR)…", run: () => { saved(t); void convertFiles([t.path], "pdf"); } }, { label: "Convert to another format…", run: () => { saved(t); void convertFiles([t.path]); } }];
+// The phone version has no conversions yet, so nothing there points to them.
+if (!PHONE) {
+  features.Convert = Convert;
+  settingsExtras.push(OfficeSettings);
+  openers.other = (p) => void convertFiles(p);
+  hooks.busy = isBusy;
+  menuExtras.items = (t) => [...before(t), { label: "Recognize text (OCR)…", run: () => { saved(t); void convertFiles([t.path], "pdf"); } }, { label: "Convert to another format…", run: () => { saved(t); void convertFiles([t.path]); } }];
+}

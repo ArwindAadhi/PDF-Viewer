@@ -59,5 +59,7 @@ windows/flutter/ephemeral/
 /offlinepdf/frontend/node_modules/
 /offlinepdf/dist/
 /offlinepdf/target/
-/offlinepdf/src-tauri/gen/
+/offlinepdf/src-tauri/gen/schemas/
+/offlinepdf/src-tauri/gen/android/app/src/main/java/com/offlinepdf/desktop/generated/
+/offlinepdf/src-tauri/gen/apple/
 /release/

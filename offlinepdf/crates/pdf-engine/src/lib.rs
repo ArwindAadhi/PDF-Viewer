@@ -6,7 +6,7 @@ use ffi::*;
 use queue::{Job, Queue};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::ffi::{c_void, CString};
+use std::ffi::{c_ulong, c_void, CString};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -252,7 +252,7 @@ impl Source {
         true
     }
 }
-unsafe extern "C" fn get_block(p: *mut c_void, pos: u32, buf: *mut u8, size: u32) -> i32 {
+unsafe extern "C" fn get_block(p: *mut c_void, pos: c_ulong, buf: *mut u8, size: c_ulong) -> i32 {
     let src = &mut *(p as *mut Source);
     src.read(
         pos as u64,
@@ -859,7 +859,7 @@ impl Ctx {
                 pages: d.pages,
                 version,
                 encrypted: (a.FPDF_GetSecurityHandlerRevision)(d.ptr) >= 0,
-                permissions: (a.FPDF_GetDocPermissions)(d.ptr),
+                permissions: (a.FPDF_GetDocPermissions)(d.ptr) as _,
                 meta,
             })
         }
@@ -867,7 +867,7 @@ impl Ctx {
 
     /// Writes PDFium's own (repaired) copy of the document.
     fn normalized(&mut self, id: DocId, remove_security: bool) -> Result<Vec<u8>> {
-        unsafe extern "C" fn write(w: *mut FileWrite, data: *const c_void, n: u32) -> i32 {
+        unsafe extern "C" fn write(w: *mut FileWrite, data: *const c_void, n: c_ulong) -> i32 {
             (*w).out
                 .extend_from_slice(std::slice::from_raw_parts(data as *const u8, n as usize));
             1
@@ -905,13 +905,13 @@ fn c_password(p: Option<&str>) -> Result<Option<CString>> {
 }
 
 /// Calls a PDFium "buffer, byte length" getter twice and decodes UTF-16LE.
-fn utf16(f: impl Fn(*mut u16, u32) -> u32) -> String {
+fn utf16(f: impl Fn(*mut u16, c_ulong) -> c_ulong) -> String {
     let n = (f(std::ptr::null_mut(), 0) as usize).min(1 << 20);
     if n < 4 {
         return String::new();
     }
     let mut b = vec![0u16; n / 2];
-    f(b.as_mut_ptr(), n as u32);
+    f(b.as_mut_ptr(), n as c_ulong);
     let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
     String::from_utf16_lossy(&b[..end])
 }

@@ -167,7 +167,13 @@ pub fn sign_document(
         }
         x => x?,
     };
+    #[cfg(windows)]
     let hwnd = window.hwnd().map_or(0, |h| h.0 as isize);
+    #[cfg(not(windows))]
+    let hwnd = {
+        let _ = &window;
+        0
+    };
     let signature = me.sign(ready.parts(), hwnd)?;
     let out = ready.finish(&signature)?;
     verify(&e, &out, password, st.pages.len())?;

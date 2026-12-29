@@ -1,5 +1,5 @@
 import { ChevronDown, Copy, RotateCcw, RotateCw, Trash2 } from "lucide-react";
-import { open as pick } from "@tauri-apps/plugin-dialog";
+import { pick } from "../files";
 import { errorOf } from "../api";
 import { applyState, ask, change, edit, fail, patchTab } from "../store";
 import type { Decor, Tab } from "../types";
@@ -57,6 +57,11 @@ export function PageTools({ tab }: { tab: Tab }) {
         <Item onClick={() => patchTab(tab.id, { picked: tab.state.pages.map((p) => p.uid) })}>Select all pages</Item>
         <Item onClick={() => patchTab(tab.id, { picked: tab.state.pages.filter((_, i) => i % 2 === 0).map((p) => p.uid) })}>Select odd pages</Item>
         <Item onClick={() => patchTab(tab.id, { picked: tab.state.pages.filter((_, i) => i % 2).map((p) => p.uid) })}>Select even pages</Item>
+        <Item onClick={async () => {
+          const n = tab.state.pages.length, s = await ask<string>("prompt", { title: `Move ${what}`, label: `Behind which page? 0 is the beginning, ${n} the end.`, value: "", yes: "Move" });
+          if (s === null) return;
+          if (/^\d+$/.test(s.trim()) && +s <= n) void edit(tab.id, { op: "move", pages: picked, to: +s }); else fail(`Enter a number from 0 to ${n}.`);
+        }}>Move {what}…</Item>
         <hr />
         <Item onClick={() => { const p = tab.state.pages[Math.max(0, at - 1)]; void edit(tab.id, { op: "insertBlank", at, size: [p.w, p.h] }); }}>Insert blank page after</Item>
         <Item onClick={insert}>Insert pages from a PDF…</Item>
