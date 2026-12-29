@@ -1,6 +1,8 @@
 //! Writes a new PDF from untouched source files plus the edits kept in memory.
 mod forms;
 mod shapes;
+mod shrink;
+pub use shrink::Shrink;
 pub mod text;
 
 use document_core::edit::{Decor, EditState, OutlineNode, PageRef, Uid};
@@ -72,6 +74,7 @@ pub struct Options {
     /// only these pages, for extracting and splitting
     pub only: Option<Vec<Uid>>,
     pub protection: Protection,
+    pub shrink: Option<Shrink>,
     /// turn annotations and form fields into plain page content
     pub flatten: bool,
     /// go ahead although digital signatures are lost
@@ -219,46 +222,47 @@ fn target(doc: &Document, dest: &Object, depth: usize) -> Option<Vec<Object>> {
             let names = deref(doc, doc.catalog().ok()?.get(b"Names").ok()?)
                 .as_dict()
                 .ok()?;
-            let v = lookup(doc, names.get(b"Dests").ok()?, k, 0)?;
+            let v = lookup(doc, names.get(b"Dests").ok()?, k)?;
             target(doc, &v, depth + 1)
         }
         _ => None,
     }
 }
-fn lookup(doc: &Document, node: &Object, key: &[u8], depth: usize) -> Option<Object> {
-    let d = deref(doc, node).as_dict().ok()?;
-    if let Ok(v) = d.get(b"Names").and_then(|v| deref(doc, v).as_array()) {
-        for p in v.as_chunks::<2>().0 {
-            if matches!(deref(doc, &p[0]), Object::String(s, _) if s == key) {
-                return Some(p[1].clone());
+/// Finds a name in a name tree. Every node is visited once, because a crafted file can point back at itself.
+fn lookup(doc: &Document, root: &Object, key: &[u8]) -> Option<Object> {
+    let (mut todo, mut seen) = (vec![root], HashSet::new());
+    while let Some(node) = todo.pop() {
+        let Ok(d) = deref(doc, node).as_dict() else {
+            continue;
+        };
+        if !seen.insert(d as *const Dictionary) {
+            continue;
+        }
+        if let Ok(v) = d.get(b"Names").and_then(|v| deref(doc, v).as_array()) {
+            for p in v.as_chunks::<2>().0 {
+                if matches!(deref(doc, &p[0]), Object::String(s, _) if s == key) {
+                    return Some(p[1].clone());
+                }
             }
         }
-    }
-    if depth > 30 {
-        return None;
-    }
-    let kids = d.get(b"Kids").and_then(|v| deref(doc, v).as_array()).ok()?;
-    kids.iter()
-        .filter(|k| {
-            // Skip branches whose limits exclude the key.
-            deref(doc, k)
+        let Ok(kids) = d.get(b"Kids").and_then(|v| deref(doc, v).as_array()) else {
+            continue;
+        };
+        // Skip branches whose limits exclude the key.
+        todo.extend(kids.iter().rev().filter(|k| {
+            let limits = deref(doc, k)
                 .as_dict()
                 .ok()
                 .and_then(|k| k.get(b"Limits").ok())
-                .and_then(|l| deref(doc, l).as_array().ok())
-                .is_none_or(|l| {
-                    match (
-                        l.first().map(|x| deref(doc, x)),
-                        l.get(1).map(|x| deref(doc, x)),
-                    ) {
-                        (Some(Object::String(a, _)), Some(Object::String(b, _))) => {
-                            a.as_slice() <= key && key <= b.as_slice()
-                        }
-                        _ => true,
-                    }
-                })
-        })
-        .find_map(|k| lookup(doc, k, key, depth + 1))
+                .and_then(|l| deref(doc, l).as_array().ok());
+            let end = |i: usize| match limits?.get(i).map(|x| deref(doc, x)) {
+                Some(Object::String(s, _)) => Some(s.as_slice()),
+                _ => None,
+            };
+            !matches!((end(0), end(1)), (Some(a), Some(b)) if key < a || key > b)
+        }));
+    }
+    None
 }
 /// Destination of a link or outline entry inside its own document.
 fn go_to(doc: &Document, d: &Dictionary) -> Option<Vec<Object>> {
@@ -1263,6 +1267,12 @@ impl<'a> Builder<'a> {
         size: usize,
     ) -> Result<Vec<u8>, Error> {
         self.doc.prune_objects();
+        if let Some(s) = self.options.shrink {
+            shrink::shrink(&mut self.doc, s);
+            if self.doc.version.as_str() < "1.5" {
+                self.doc.version = "1.5".into();
+            }
+        }
         let doc = &mut self.doc;
         // Encryption depends on the first ID, so it is never changed; the second one marks this version.
         let first = array(doc, doc.trailer.get(b"ID").ok()).into_iter().next();
@@ -1315,10 +1325,11 @@ impl<'a> Builder<'a> {
             }
         }
         let mut out = Vec::with_capacity(size + size / 8);
-        let modern = matches!(
-            doc.reference_table.cross_reference_type,
-            lopdf::xref::XrefType::CrossReferenceStream
-        );
+        let modern = self.options.shrink.is_some()
+            || matches!(
+                doc.reference_table.cross_reference_type,
+                lopdf::xref::XrefType::CrossReferenceStream
+            );
         if modern && !doc.is_encrypted() {
             doc.save_modern(&mut out)
         } else {
@@ -1383,5 +1394,22 @@ fn chain(doc: &mut Document, parent: ObjectId, kids: &[ObjectId]) {
             d.set("Last", *b);
             d.set("Count", kids.len() as i64);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_name_tree_that_points_at_itself_ends() {
+        let mut d = Document::with_version("1.7");
+        let (root, leaf) = (d.new_object_id(), d.new_object_id());
+        d.objects.insert(leaf, dictionary! { "Limits" => vec![Object::string_literal("a"), Object::string_literal("c")], "Names" => vec![Object::string_literal("b"), 7.into()] }.into());
+        d.objects.insert(
+            root,
+            dictionary! { "Kids" => vec![root.into(), root.into(), leaf.into()] }.into(),
+        );
+        assert_eq!(lookup(&d, &root.into(), b"b"), Some(7.into()));
+        assert_eq!(lookup(&d, &root.into(), b"missing"), None);
     }
 }

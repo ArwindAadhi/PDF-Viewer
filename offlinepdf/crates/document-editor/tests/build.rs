@@ -731,3 +731,41 @@ fn removed_pages_take_their_fields_and_links_along() {
     assert_eq!(engine().links(d.id, 4).unwrap()[0].page, Some(3));
     assert_eq!(field(&d, 3, "Inserted1.second").kind, 6);
 }
+
+#[test]
+fn smaller_files_look_the_same() {
+    for (n, dpi) in [
+        ("16_scanned_300dpi.pdf", Some(150.0)),
+        ("15_image_heavy.pdf", Some(110.0)),
+        ("13_embedded_fonts.pdf", None),
+        ("12_text_500p.pdf", Some(150.0)),
+    ] {
+        let b = fixture(n);
+        let old = open(&b, None);
+        let o = Options {
+            shrink: Some(Shrink { dpi, quality: 75 }),
+            ..opts()
+        };
+        let t = std::time::Instant::now();
+        let new = save(&[(b.clone(), None)], Session::new(old.n).state(), &o).unwrap();
+        println!(
+            "{n}: {} to {} KB in {} ms",
+            b.len() / 1024,
+            new.len() / 1024,
+            t.elapsed().as_millis()
+        );
+        assert!(new.len() <= b.len() + b.len() / 50, "{n} grew");
+        if n.starts_with("16") {
+            assert!(new.len() * 2 < b.len(), "scans should shrink a lot");
+        }
+        let d = open(&new, None);
+        assert_eq!(d.n, old.n);
+        for p in [0, old.n - 1] {
+            assert_eq!(d.text(p), old.text(p), "{n}");
+            let (x, y) = (old.pic(p).to_rgb(), d.pic(p).to_rgb());
+            let far: u64 = x.iter().zip(&y).map(|(a, b)| a.abs_diff(*b) as u64).sum();
+            let mean = far as f64 / x.len() as f64;
+            assert!(mean < 6.0, "{n} page {p}: mean difference {mean}");
+        }
+    }
+}

@@ -4,6 +4,7 @@ mod commands;
 mod convert;
 mod edit;
 mod files;
+mod inspect;
 mod library;
 mod print;
 mod protocol;
@@ -213,6 +214,12 @@ fn main() {
             convert::clear_conversion_history,
             convert::check_office,
             convert::check_tesseract,
+            inspect::inspect_document,
+            inspect::save_attachment,
+            inspect::repeated_pages,
+            inspect::check_pages,
+            inspect::compare_documents,
+            inspect::smaller_copy,
         ]))
         .run(tauri::generate_context!())
         .expect("OfflinePDF could not start");

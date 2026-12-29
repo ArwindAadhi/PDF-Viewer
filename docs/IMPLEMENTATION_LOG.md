@@ -6,6 +6,14 @@ Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scri
 Phase 6 (Parts 9 and 11 of the brief): protection dialog on top of `SaveOptions.protection`, document inspection, (OCR is done). Then signatures, comparison, duplicate pages, file size.
 
 ## Log
+- 2026-12-29: Phase 6, second part, engine side only: `pdf-inspect` (fonts, attachments, structure, PDF/A basic checks,
+  signatures), `document-core/compare.rs`, `document-editor/shrink.rs`, commands in `src-tauri/src/inspect.rs`.
+  Crafted name trees that point at themselves could hang reading and saving; both fixed with tests.
+  **No screens yet, and the new commands have not been run in the app.**
+  EXACT NEXT STEP: add `frontend/src/reader/inspect.tsx` with menu entries and dialogs for inspect_document,
+  save_attachment, check_pages, repeated_pages (delete through the undoable "delete" edit), compare_documents,
+  smaller_copy, and password and permissions (`save(id, true, { protection })`; ask for an owner password when limits
+  are set). Then `tests/ui/inspect.mjs`, docs, phase 7. Linearized output is NOT IMPLEMENTED: lopdf cannot write it.
 - 2026-12-29: Phase 6, first part: OCR (`ocr-core`), searchable PDFs, OCR options in the Conversion Studio. Tests need
   `scripts/get-tesseract.sh` once (needs 7-Zip).
 - 2026-12-29: Phase 5. `conversion-core`, queue `convert.rs`, page layout `webprint.rs`, Conversion Studio screen. See

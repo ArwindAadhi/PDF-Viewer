@@ -133,7 +133,7 @@ pub fn need(e: &Engine, s: &Source, bits: u32, what: &str) -> Res<()> {
     Ok(())
 }
 const MODIFY: u32 = 8;
-const COPY: u32 = 16;
+pub const COPY: u32 = 16;
 const ANNOTATE: u32 = 32;
 const FILL: u32 = 256;
 const ASSEMBLE: u32 = 1024;
@@ -302,6 +302,7 @@ pub fn save_document(app: State<App>, doc: u32, options: SaveOptions) -> Res<Sav
     };
     let o = Options {
         layer: Default::default(),
+        shrink: None,
         only: None,
         protection,
         flatten: options.flatten,
@@ -361,13 +362,29 @@ pub fn save_document(app: State<App>, doc: u32, options: SaveOptions) -> Res<Sav
 
 /// Writes chosen pages, with unsaved edits, to a new file. The open document stays as it is.
 fn export(app: &App, d: &OpenDoc, uids: &[Uid], date: &str) -> Res<Vec<u8>> {
+    export_with(app, d, Some(uids), date, None)
+}
+/// All pages if `uids` is None.
+pub fn export_with(
+    app: &App,
+    d: &OpenDoc,
+    uids: Option<&[Uid]>,
+    date: &str,
+    shrink: Option<document_editor::Shrink>,
+) -> Res<Vec<u8>> {
     let e = app.engine()?;
     let st = lock(&d.session).state().clone();
     let sources = lock(&d.sources).clone();
     let clean = Session::new(sources[0].count);
-    check_rights(&e, &sources, clean.state(), &clean.state().clone(), true)?;
+    if uids.is_some() {
+        check_rights(&e, &sources, clean.state(), &clean.state().clone(), true)?;
+    } else {
+        check_rights(&e, &sources, clean.state(), &st, false)?;
+        need(&e, &sources[0], MODIFY, "changes")?;
+    }
     let o = Options {
-        only: Some(uids.to_vec()),
+        only: uids.map(<[Uid]>::to_vec),
+        shrink,
         drop_signatures: true,
         title: title_of(&st, &d.path),
         date: date.into(),
@@ -380,7 +397,12 @@ fn export(app: &App, d: &OpenDoc, uids: &[Uid], date: &str) -> Res<Vec<u8>> {
         sources: sources.clone(),
     };
     let bytes = build(read_sources(&e, &sources, &st)?, &st, &o, &host)?;
-    verify(&e, &bytes, sources[0].password.as_deref(), uids.len())?;
+    verify(
+        &e,
+        &bytes,
+        sources[0].password.as_deref(),
+        uids.map_or(st.pages.len(), <[Uid]>::len),
+    )?;
     Ok(bytes)
 }
 
@@ -400,7 +422,7 @@ pub fn export_pages(
     write_file(&target, &export(&app, &d, &pages, &date)?, replace)?;
     register(&app, &target)
 }
-fn register(app: &App, p: &Path) -> Res<String> {
+pub fn register(app: &App, p: &Path) -> Res<String> {
     let p = files::canonical(p)?;
     let row = app.store.upsert(&files::facts(&p)?)?;
     app.store.set_flag(&[row.id], "in_library", true)?;
