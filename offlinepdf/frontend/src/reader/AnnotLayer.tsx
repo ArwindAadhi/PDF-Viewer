@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { ORIGIN } from "../api";
 import { matrix, rectToPage, rectToView, toPage, toView } from "../geometry";
-import { edit, get, set, useStore } from "../store";
+import { ask, edit, get, set, useStore } from "../store";
 import type { Annot, Decor, Field, Geom, PageMeta, PageText, PageView, Rect, Tab } from "../types";
 import { metas } from "./cache";
 import { annotId, bounds, editable, fileKey, FONT, LINE, measure, put, remove, resize, shift } from "./annots";
 
 interface Props { tab: Tab; page: PageView; geom: Geom; scale: number; meta: PageMeta | null; text: PageText | null }
-const DRAW = ["ink", "marker", "rect", "ellipse", "line", "arrow", "text", "note", "image", "eraser"];
+const DRAW = ["ink", "marker", "rect", "ellipse", "line", "arrow", "text", "note", "image", "eraser", "sign"];
 
 export const path = (s: number[]) => {
   if (s.length <= 2) return `M${s[0]} ${s[1]}l0.01 0`;
@@ -138,7 +138,7 @@ export function AnnotLayer({ tab, page, geom, scale, meta }: Props) {
         const n = Math.max(Math.abs(p[0] - d.from[0]), Math.abs(p[1] - d.from[1]));
         q = [d.from[0] + n * Math.sign(p[0] - d.from[0]), d.from[1] + n * Math.sign(p[1] - d.from[1])];
       }
-      const kind = tool as Annot["kind"], s = [...d.from, ...q];
+      const kind = (tool === "sign" ? "rect" : tool) as Annot["kind"], s = [...d.from, ...q];
       setLive((a) => make(kind, kind === "line" || kind === "arrow" ? bounds([s], 8 + styles[kind].width * 3) : bounds([s]), { id: a?.id ?? annotId(), strokes: kind === "line" || kind === "arrow" ? [s] : undefined }));
     }
   };
@@ -149,6 +149,13 @@ export function AnnotLayer({ tab, page, geom, scale, meta }: Props) {
       let a = live;
       if (a.kind === "ink" || a.kind === "marker") a = d?.base ? a : { ...a, rect: bounds(a.strokes!, a.width / 2 + 1) };
       const tiny = !d?.base && a.kind !== "ink" && a.kind !== "marker" && a.rect[2] - a.rect[0] < 3 && a.rect[3] - a.rect[1] < 3;
+      if (tool === "sign") {
+        // Only a place for the signature, not an annotation.
+        setLive(null);
+        if (tiny) return;
+        set({ tool: "select" });
+        return void ask("sign", { doc: tab.id, place: { page: page.uid, rect: a.rect, turn: geom.rot } });
+      }
       if (!tiny && a !== d?.base) void put(tab.id, a).then(() => setLive(null));
       else setLive(null);
     }

@@ -16,7 +16,7 @@ use std::time::Instant;
 use tauri::{ipc::Channel, State};
 
 /// Hostile files nest deeply, so they are read on a thread with a large stack; a crash there is only an error.
-fn aside<T: Send>(f: impl FnOnce() -> Result<T, String> + Send) -> Res<T> {
+pub fn aside<T: Send>(f: impl FnOnce() -> Result<T, String> + Send) -> Res<T> {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(64 << 20)

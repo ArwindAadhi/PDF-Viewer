@@ -16,6 +16,8 @@ document-editor = { path = "../crates/document-editor" }
 conversion-core = { path = "../crates/conversion-core" }
 ocr-core = { path = "../crates/ocr-core" }
 pdf-inspect = { path = "../crates/pdf-inspect" }
+pdf-sign = { path = "../crates/pdf-sign" }
+zeroize = { version = "1", features = ["serde"] }
 getrandom = "0.3"
 tauri = { version = "2.13", features = [] }
 tokio = { version = "1", features = ["rt-multi-thread"] }

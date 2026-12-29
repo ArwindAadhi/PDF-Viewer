@@ -6,6 +6,9 @@ Newest first. **Resume from "Next step".** Shell setup: `cd offlinepdf && . scri
 All phases of the brief are done as release candidate 1.0.0-rc.1. Open points for the owner: RELEASE_CHECKLIST.md.
 
 ## Log
+- 2026-12-29: Signing with a certificate. `document-editor/src/sign.rs` adds the signature at the end of the file, `pdf-sign`
+  talks to Windows cryptography, commands in `src-tauri/src/sign.rs`, dialog `reader/sign.tsx`, suite `sign.mjs`.
+  While testing (`OFFLINEPDF_DATA` set) the app never opens the certificate store of the Windows user.
 - 2026-12-29: Fast web view copies through qpdf (`conversion-core/src/linear.rs`, supervised by `tool.rs`, binaries in
   `src-tauri/native/qpdf` from the official release `qpdf-12.4.4-msvc64.zip`, SHA-256 1923ff28…cdad). Suite `web.mjs`.
 - 2026-12-29: Phases 9 and 10. Suites `platform.mjs`, `installed.mjs`, scripts `netwatch.ps1`, `test-installer.ps1`, `licenses.py`,

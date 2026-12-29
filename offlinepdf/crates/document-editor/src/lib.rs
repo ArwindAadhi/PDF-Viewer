@@ -3,6 +3,7 @@ mod forms;
 mod shapes;
 mod shrink;
 pub use shrink::Shrink;
+pub mod sign;
 pub mod text;
 
 use document_core::edit::{Decor, EditState, OutlineNode, PageRef, Uid};
@@ -21,6 +22,9 @@ pub enum Error {
     CannotKeepPassword,
     #[error("This PDF has a digital signature, which any change makes invalid.")]
     Signed,
+    /// signing must start from a freshly written copy
+    #[error("The structure of this file does not allow adding a signature to it as it is.")]
+    Unsuited,
 }
 impl From<&str> for Error {
     fn from(s: &str) -> Self {

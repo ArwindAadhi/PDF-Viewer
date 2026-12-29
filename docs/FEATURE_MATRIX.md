@@ -23,7 +23,7 @@ BLOCKED: could not be tested here. Conversions: FORMAT_SUPPORT_MATRIX. PDF extra
 | | XFA-only forms | NOT IMPLEMENTED; the app says so |
 | Signatures | Draw, import, place, reuse a picture of a signature | PASS |
 | | Check digital signatures | PASS; without the internet, so withdrawn certificates are not noticed |
-| | Sign with a certificate | NOT IMPLEMENTED |
+| | Sign with a certificate | PASS with synthetic certificates; smart cards, USB tokens, the real Windows store and Adobe Reader NOT TESTED |
 | Protection | Open, set, change and remove passwords (AES-256), limits | PASS |
 | Conversion | Queue, several files, stop, try again, history | PASS |
 | Text recognition | Windows (languages installed in Windows, here English); Tesseract if installed | PASS on synthetic scans; handwriting and photos not tested |

@@ -9,6 +9,7 @@ mod library;
 mod print;
 mod protocol;
 mod save;
+mod sign;
 mod state;
 mod webprint;
 use state::{lock, App};
@@ -236,6 +237,10 @@ fn main() {
             inspect::compare_documents,
             inspect::smaller_copy,
             inspect::fast_copy,
+            sign::certificates,
+            sign::create_certificate,
+            sign::signature_fields,
+            sign::sign_document,
         ]))
         .run(tauri::generate_context!())
         .expect("OfflinePDF could not start");

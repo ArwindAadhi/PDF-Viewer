@@ -4,6 +4,7 @@ import "./styles.css";
 import "./reader/print";
 import "./reader/save";
 import "./reader/inspect";
+import "./reader/sign";
 import "./convert/Convert";
 import { start } from "./start";
 import { get, openFile, timings } from "./store";

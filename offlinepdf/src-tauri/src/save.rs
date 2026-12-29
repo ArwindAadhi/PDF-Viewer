@@ -17,6 +17,7 @@ impl From<Error> for AppError {
         AppError {
             code: match e {
                 Error::Signed => "signed",
+                Error::Unsuited => "unsuited",
                 _ => "error",
             },
             message: e.to_string(),

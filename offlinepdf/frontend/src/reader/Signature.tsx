@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { open as pick } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, Signature as Icon, Trash2 } from "lucide-react";
 import { call, ORIGIN } from "../api";
-import { ask, fail, set } from "../store";
+import { activeTab, ask, fail, set } from "../store";
+import { menuExtras } from "./extras";
 import { Item, Menu } from "../ui/bits";
 
 export interface StoredImage { key: string; w: number; h: number }
@@ -41,7 +42,8 @@ export function SignatureMenu() {
       <Item onClick={draw}>Draw a signature…</Item>
       <Item onClick={() => file(true)}>Signature from a picture…</Item>
       <Item onClick={() => file(false)}>Insert a picture…</Item>
-      <p className="menunote">This places a picture of your signature. It is not a certificate-based digital signature.</p>
+      <p className="menunote">These place a picture of your signature.</p>
+      {menuExtras.sign && <Item onClick={() => menuExtras.sign!(activeTab()!)}>Sign with a certificate…</Item>}
     </Menu>
   );
 }

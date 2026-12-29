@@ -3,7 +3,7 @@ import { call, channel, errorOf, newId } from "./api";
 import type { DocRow, DocState, Fit, Opened, SearchBatch, Tab, UiSettings, View } from "./types";
 
 export type Screen = "home" | "recent" | "all" | "favorites" | "collections" | "convert" | "settings";
-export type Tool = "select" | "hand" | "highlight" | "underline" | "strikeout" | "ink" | "marker" | "eraser" | "text" | "note" | "rect" | "ellipse" | "line" | "arrow" | "image";
+export type Tool = "select" | "hand" | "highlight" | "underline" | "strikeout" | "ink" | "marker" | "eraser" | "text" | "note" | "rect" | "ellipse" | "line" | "arrow" | "image" | "sign";
 export interface ToolStyle { color: string; width: number; opacity: number; size: number; fill: string | null }
 export interface Dialog { id: number; kind: string; props: Record<string, unknown>; done: (v: unknown) => void }
 export interface State {

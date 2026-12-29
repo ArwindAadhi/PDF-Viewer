@@ -99,7 +99,7 @@ fn check(bytes: &[u8], d: &Document, f: &lopdf::Dictionary) -> Signature {
     verify(&sig, [&bytes[..a], &bytes[b..end]], &mut r);
     if r.intact == Some(true) && !r.whole_file {
         r.note = Some(
-            "The signed version is unchanged, but something was added to the file afterwards."
+            "The signed version is unchanged. Something was added to the file afterwards, which can be a further signature or a change."
                 .into(),
         );
     }

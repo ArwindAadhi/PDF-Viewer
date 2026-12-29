@@ -10,7 +10,8 @@ Status of Part 11. PASS means tested automatically; "app" means also used in the
 | Attached files: list and save | PASS, app | Names are cleaned so that they cannot choose a folder |
 | Fonts, layers, scripts, links | PASS, app | Scripts and launch commands are counted, never run |
 | Digital signature check | PASS (Rust), app for an invalid one | Windows CryptoAPI, no network: withdrawn certificates are not detected. `adbe.pkcs7.detached` and `ETSI.CAdES.detached` only; time stamps are named but not checked |
-| Signing with a certificate | NOT IMPLEMENTED | Drawn signatures are pictures and are described so |
+| Signing with a certificate | PASS with synthetic certificates | From a .pfx/.p12 file or the Windows certificate store; invisible, in a drawn box or in an existing field. PAdES baseline B (`ETSI.CAdES.detached`) made by Windows cryptography; always a new file, added at the end so earlier signatures stay valid. Checked with OpenSSL, qpdf and our own checker. A self-made certificate is possible, and the app says that others will not trust it. No time-stamp service: the time is the clock of the PC |
+| Signing with a smart card or USB token, trust in Adobe Reader | NOT TESTED | Uses the Windows key interfaces, so the key stays on the card; no device and no Adobe Reader here |
 | PDF/A | PARTIAL | Basic rules only; the app says that this proves nothing |
 | Accessibility | PARTIAL | Signs such as tags, language, headings, missing descriptions |
 | Integrity | PASS, app | Missing objects, damaged streams, every page drawn once |

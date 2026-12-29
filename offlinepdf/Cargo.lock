@@ -3223,6 +3223,7 @@ dependencies = [
  "open",
  "pdf-engine",
  "pdf-inspect",
+ "pdf-sign",
  "serde",
  "serde_json",
  "tauri",
@@ -3233,6 +3234,7 @@ dependencies = [
  "trash",
  "webview2-com",
  "windows",
+ "zeroize",
 ]
 
 [[package]]
@@ -3345,6 +3347,18 @@ name = "pdf-inspect"
 version = "1.0.0-rc.1"
 dependencies = [
  "lopdf",
+ "serde",
+ "windows",
+]
+
+[[package]]
+name = "pdf-sign"
+version = "1.0.0-rc.1"
+dependencies = [
+ "document-editor",
+ "lopdf",
+ "pdf-engine",
+ "pdf-inspect",
  "serde",
  "windows",
 ]
@@ -6229,6 +6243,7 @@ version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 
