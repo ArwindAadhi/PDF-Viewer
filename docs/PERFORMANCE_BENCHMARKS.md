@@ -81,3 +81,8 @@ about 670 MB and its graphics process stayed near 500 MB.
 | Packing the stored preview delayed the page | scan 299 ms | 263 ms |
 
 Not measured: conversion throughput as a series, percentiles for scrolling on other graphics cards.
+
+## Version 1.0.0-rc.3 compared
+Release build, 3 rounds: first picture over all files cold P50 99 ms, slowest 258 ms; warm P50 84 ms, slowest 113 ms. Start with a file, 4
+runs: P50 755 ms with a new profile, 557 ms with a used one. No slower than rc.2. Changing text: a page is read in 1 to 80 ms, a change takes
+1 to 200 ms; the list of installed fonts (about 1.6 s) is made in the background when the tool is chosen.

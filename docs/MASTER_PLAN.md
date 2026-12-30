@@ -15,6 +15,7 @@ The full brief is MASTER_PROMPT.md. Order and details of the work: IMPLEMENTATIO
 | 9 Windows checks, feasibility of other systems | done for Windows; others only assessed | with phase 10 |
 | 10 Installer, licences, security, report | done as release candidate | 70eb2fb |
 | After 10: fast web view, certificate signing, XFA forms | done | cda6c9b, ff25525, f5419ab |
+| After 10: changing text in a PDF | done on Windows, rc.3 | 4520ecd |
 | After 10: Android | package built; not tried on a phone | 93adc8b |
 | After 10: Mac | built and passed on GitHub (`mac-build-2`) | 281b70d |
 

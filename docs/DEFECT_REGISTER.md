@@ -38,3 +38,4 @@ Status is for the new app. "Open" means not yet covered by a test.
 | 27 | Edits sent in quick succession could in principle arrive in another order | Fixed: they are sent one after the other; found by reading, never seen happening |
 | 28 | Adding 3000 files took 21 s | Fixed: index and parallel reading, 4 to 9 s alone |
 | 29 | Mac and Android: the PDF engine refused to load, so no PDF could be opened (a Windows-only printing function was required) | Fixed and passed on a Mac; on Android checked in the library file only. Found by the first Mac run |
+| 30 | Password-protected files whose password data is in the trailer (as MuPDF writes them) could not be saved with their password, signed or inspected | Fixed, Rust tests |

@@ -6,7 +6,7 @@ Tauri 2 desktop app: Rust does the work, React 19 with TypeScript draws the inte
 |---|---|
 | `crates/pdf-engine` | PDFium, loaded at run time. One thread owns it; a queue with priorities lets visible pages pause everything else. Drawing can be cancelled and has a time budget for previews |
 | `crates/document-core` | Document state, edits with undo, page ranges, search, comparison, file kinds. No I/O |
-| `crates/document-editor` | Writes a new PDF from the original plus the edits (lopdf): pages, annotations, forms, text layer, passwords, smaller copies |
+| `crates/document-editor` | Writes a new PDF from the original plus the edits (lopdf): changed text (TEXT_EDITING.md), pages, annotations, forms, text layer, passwords, smaller copies |
 | `crates/document-storage` | SQLite library, full text, backup and recovery |
 | `crates/conversion-core` | Converters and result checks |
 | `crates/ocr-core` | Text recognition through Windows or Tesseract |

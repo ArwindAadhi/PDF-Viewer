@@ -16,6 +16,9 @@ BLOCKED: could not be tested here. Conversions: FORMAT_SUPPORT_MATRIX. PDF extra
 | | In all indexed documents of the library, also in recognised scans | PASS; index is started by the user |
 | Notes | Highlight, underline, strike out, pen, marker, eraser, text, note, rectangle, ellipse, line, arrow; color, width, opacity | PASS |
 | | Undo, redo, edit saved notes again, recover unsaved edits after a crash | PASS |
+| Text of the PDF | Change, add and delete words in place, in the font, size, colour and direction of the PDF; paragraphs wrap again | PASS on Windows, see TEXT_EDITING.md for limits |
+| | Letters the PDF's font lacks: same font from Windows, otherwise the closest one with a note | PASS |
+| | Text from right to left, vertical text, scans | refused with a message |
 | Pages | Rotate, delete, move, duplicate, blank page, insert, extract, crop, merge, split | PASS |
 | | Header, footer, page numbers, watermark, background | PASS |
 | | Edit contents and document properties | PASS |

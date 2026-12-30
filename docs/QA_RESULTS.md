@@ -1,15 +1,15 @@
-# Test results (2026-12-29, version 1.0.0-rc.2)
+# Test results (2026-12-30, version 1.0.0-rc.3 for Windows)
 
 | Test | Result |
 |---|---|
-| Rust: `cargo test --workspace` | PASS, 96 of 96 |
+| Rust: `cargo test --workspace` | PASS, 109 of 109 |
 | Interface units: `npx vitest run` | PASS, 6 of 6 |
 | Types, lint, format: `tsc`, `cargo clippy`, `cargo fmt --check` | PASS, no findings |
-| Running app: `scripts/ui.sh` and `convert.mjs` | PASS, 100 of 100, and 11 of 11 for the phone screens |
+| Running app: `scripts/ui.sh` and `convert.mjs` | PASS, 117 of 117, and 11 of 11 for the phone screens |
 | Installed app: `scripts/test-installer.ps1` | PASS: install, install again, start, edit, save a copy, search, remove |
 | Known flaws and licences: `cargo audit`, `npm audit`, `cargo deny` | PASS |
 
-Checks per suite: edit-a 7, edit-b 11, edit-c 7, inspect 6, viewer-a 9, viewer-b 11, viewer-c 10, library 5, platform 9, convert 13, sign 5, web 3, xfa 4;
+Checks per suite: edit-a 7, edit-b 11, edit-c 7, inspect 6, viewer-a 9, viewer-b 11, viewer-c 10, library 5, platform 9, convert 13, sign 6, web 3, xfa 4, edit-text 16;
 phone 11 (the Windows app with a phone-sized window, real touch events and simulated answers of the Android functions).
 The Android package itself was checked for signature, content, 16 KB alignment and all engine functions, not started.
 On a Mac with macOS 15 at GitHub (`mac-build-2`): PASS for signature of the package, 8 of 8 PDFs opened (one through Finder's way),
