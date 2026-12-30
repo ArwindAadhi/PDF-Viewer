@@ -118,7 +118,10 @@ fn picture(
     width: u32,
     stop: &Arc<AtomicBool>,
 ) -> Res<Option<Vec<u8>>> {
-    let Some(src) = p.src else { return Ok(None) };
+    if p.src.is_none() {
+        return Ok(None);
+    }
+    let shown = d.shown(e, st, p)?;
     let g = d.geometry(e, p)?;
     let (mut w, mut h) = (g.bbox[2] - g.bbox[0], g.bbox[3] - g.bbox[1]);
     if g.rot % 2 == 1 {
@@ -129,10 +132,10 @@ fn picture(
         rotate: p.rot,
         crop: p.crop,
         hide_annots: OpenDoc::hidden(st, p.uid),
-        ..RenderSpec::new(p.index, width, height)
+        ..RenderSpec::new(shown.index, width, height)
     };
     Ok(Some(
-        e.render(d.source(src)?.engine, spec, prio::BACKGROUND, stop.clone())?
+        e.render(shown.engine, spec, prio::BACKGROUND, stop.clone())?
             .to_rgb(),
     ))
 }
@@ -158,12 +161,8 @@ pub fn repeated_pages(
             Some(v) => h.update(&v),
             None => h.update(format!("blank {:?}", p.blank).as_bytes()),
         };
-        if let Some(src) = p.src {
-            h.update(
-                d.text(&e, src, p.index, prio::BACKGROUND)?
-                    .string()
-                    .as_bytes(),
-            );
+        if p.src.is_some() {
+            h.update(d.text(&e, &st, p, prio::BACKGROUND)?.string().as_bytes());
         }
         for a in st.annots.iter().filter(|a| a.page == p.uid) {
             h.update(format!("{:?}{:?}{}", a.kind, a.rect, a.text).as_bytes());
@@ -232,7 +231,7 @@ pub fn compare_documents(
             t.at(done, total)?;
             done += 1;
             let words = match p.src {
-                Some(src) => words(&docs[k].text(&e, src, p.index, prio::BACKGROUND)?.chars),
+                Some(_) => words(&docs[k].text(&e, &st[k], p, prio::BACKGROUND)?.chars),
                 None => vec![],
             };
             // Pages without text are recognised by their looks.

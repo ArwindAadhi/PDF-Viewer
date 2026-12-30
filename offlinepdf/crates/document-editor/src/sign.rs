@@ -85,7 +85,8 @@ fn filled(d: &Document, f: &forms::Field) -> bool {
 /// Names of signature fields that still wait for a signature.
 pub fn empty_fields(bytes: &[u8], password: Option<&str>) -> Result<Vec<String>, Error> {
     aside(|| {
-        let (d, _) = open(bytes, password)?;
+        let own = document_core::lock::separate(bytes);
+        let (d, _) = open(own.as_deref().unwrap_or(bytes), password)?;
         Ok(forms::fields(&d)
             .into_iter()
             .filter(|f| is_sig(&d, f) && !filled(&d, f) && f.widgets.len() == 1)
@@ -135,6 +136,9 @@ fn last_section(b: &[u8]) -> Option<(usize, bool)> {
 
 fn run(mut bytes: Vec<u8>, password: Option<&str>, r: &Request) -> Result<Prepared, Error> {
     let odd = || Error::Unsuited;
+    if let Some(b) = document_core::lock::separate(&bytes) {
+        bytes = b;
+    }
     let (prev, table) = last_section(&bytes).ok_or_else(odd)?;
     if !bytes.starts_with(b"%PDF-") {
         return Err(odd()); // positions in the file would be counted differently by other programs

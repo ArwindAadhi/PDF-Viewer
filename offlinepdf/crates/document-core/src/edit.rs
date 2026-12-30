@@ -115,6 +115,17 @@ pub struct OutlineNode {
     pub children: Vec<OutlineNode>,
 }
 
+/// Other words for a piece of text that is already in the page.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TextEdit {
+    pub page: Uid,
+    /// number of the piece's first letter in drawing order
+    pub block: u32,
+    /// what stood there, to notice if it is not the same text any more
+    pub was: String,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EditState {
     pub pages: Vec<PageRef>,
@@ -125,6 +136,8 @@ pub struct EditState {
     pub meta: Option<BTreeMap<String, String>>,
     pub outline: Option<Vec<OutlineNode>>,
     pub decor: Option<Decor>,
+    #[serde(default)]
+    pub texts: Vec<TextEdit>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -186,6 +199,9 @@ pub enum Op {
     },
     SetDecor {
         decor: Option<Decor>,
+    },
+    SetText {
+        edit: TextEdit,
     },
 }
 
@@ -301,6 +317,7 @@ impl Session {
                 s.pages.retain(|p| !set.contains(&p.uid));
                 s.annots.retain(|a| !set.contains(&a.page));
                 s.removed.retain(|r| !set.contains(&r.0));
+                s.texts.retain(|t| !set.contains(&t.page));
             }
             Op::Move { pages, to } => {
                 let set = known(&s, &pages)?;
@@ -350,6 +367,16 @@ impl Session {
                         .map(|r| (to, r.1.clone()))
                         .collect();
                     s.removed.extend(gone);
+                    let texts: Vec<_> = s
+                        .texts
+                        .iter()
+                        .filter(|t| t.page == from)
+                        .map(|t| TextEdit {
+                            page: to,
+                            ..t.clone()
+                        })
+                        .collect();
+                    s.texts.extend(texts);
                 }
             }
             Op::InsertBlank { at, size } => {
@@ -415,6 +442,16 @@ impl Session {
             Op::SetMeta { meta } => s.meta = Some(meta),
             Op::SetOutline { outline } => s.outline = Some(outline),
             Op::SetDecor { decor } => s.decor = decor,
+            Op::SetText { edit } => {
+                known(&s, &[edit.page])?;
+                s.texts
+                    .retain(|t| (t.page, t.block) != (edit.page, edit.block));
+                // Back to the old words is no change at all.
+                if edit.text != edit.was {
+                    s.texts.push(edit);
+                    s.texts.sort_by_key(|t| (t.page, t.block));
+                }
+            }
         }
         if s == *self.state {
             return Ok(());
@@ -526,6 +563,35 @@ mod tests {
         );
         s.apply(Op::Delete { pages: vec![1] }).unwrap();
         assert_eq!(s.state().annots.len(), 1);
+    }
+
+    #[test]
+    fn changed_words_follow_their_page() {
+        let mut s = Session::new(2);
+        let edit = |page, text: &str| Op::SetText {
+            edit: TextEdit {
+                page,
+                block: 3,
+                was: "old".into(),
+                text: text.into(),
+            },
+        };
+        s.apply(edit(1, "new")).unwrap();
+        s.apply(edit(1, "newer")).unwrap();
+        s.apply(Op::Duplicate { pages: vec![1] }).unwrap();
+        assert_eq!(
+            s.state()
+                .texts
+                .iter()
+                .map(|t| (t.page, &t.text[..]))
+                .collect::<Vec<_>>(),
+            [(1, "newer"), (3, "newer")]
+        );
+        s.apply(Op::Delete { pages: vec![1] }).unwrap();
+        s.apply(edit(3, "old")).unwrap();
+        assert!(s.state().texts.is_empty() && s.apply(edit(9, "x")).is_err());
+        s.undo();
+        assert_eq!(s.state().texts.len(), 1);
     }
 
     #[test]

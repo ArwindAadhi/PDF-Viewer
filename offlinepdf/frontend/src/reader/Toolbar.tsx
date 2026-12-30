@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowLeftToLine, ArrowRightToLine, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Columns2, Hand, Maximize, Minus, MoreHorizontal, MousePointer2, PanelLeft, Pencil, Plus, Presentation, Printer, Redo2, Save, Search, Undo2 } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Bookmark, BookmarkCheck, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Columns2, Hand, Maximize, Minus, MoreHorizontal, MousePointer2, PanelLeft, Pencil, Plus, Presentation, Printer, Redo2, Save, Search, TextCursorInput, Undo2 } from "lucide-react";
 import { present, setFullscreen, toggleBookmark } from "../commands";
-import { ask, get, goTo, hooks, set, setFit, setUi, setView, undo, useStore } from "../store";
+import { ask, get, goTo, hooks, set, setFit, setUi, setView, settle, undo, useStore } from "../store";
 import type { Tab } from "../types";
 import { Btn, Item, Menu } from "../ui/bits";
 import { viewports } from "./Viewport";
@@ -76,11 +76,12 @@ export function Toolbar({ tab }: { tab: Tab }) {
       {!PHONE && <><Btn icon={<MousePointer2 size={16} />} tip="Select text (V)" on={tool === "select"} onClick={() => set({ tool: "select" })} />
         <Btn icon={<Hand size={16} />} tip="Hand (H)" on={tool === "hand"} onClick={() => set({ tool: "hand" })} /></>}
       <Btn icon={<Pencil size={16} />} label="Annotate" on={annotBar} onClick={() => set({ annotBar: !annotBar, tool: "select", selected: null })} />
+      {!PHONE && <Btn icon={<TextCursorInput size={17} />} label="Edit text" tip="Change text that is already in the PDF (X)" on={tool === "edittext"} onClick={() => set({ tool: tool === "edittext" ? "select" : "edittext", annotBar: false, selected: null })} />}
       <span className="sep" />
       <Btn icon={<Undo2 size={17} />} tip="Undo (Ctrl+Z)" disabled={!tab.state.canUndo} onClick={() => undo(id)} />
       {!PHONE && <Btn icon={<Redo2 size={17} />} tip="Redo (Ctrl+Y)" disabled={!tab.state.canRedo} onClick={() => undo(id, true)} />}
       {menuExtras.canSave && <Btn icon={<Save size={17} />} tip="Save (Ctrl+S)" disabled={!tab.state.dirty} onClick={() => hooks.save(id)} />}
-      {!PHONE && <Btn icon={<Printer size={17} />} tip="Print (Ctrl+P)" onClick={() => hooks.print(id)} />}
+      {!PHONE && <Btn icon={<Printer size={17} />} tip="Print (Ctrl+P)" onClick={() => settle().then(() => hooks.print(id))} />}
       <span className="sep" />
       {!PHONE && <Btn icon={marked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />} tip={marked ? "Remove bookmark (Ctrl+B)" : "Bookmark this page (Ctrl+B)"} on={marked} onClick={toggleBookmark} />}
       <Btn icon={<Search size={17} />} tip="Find (Ctrl+F)" on={searchOpen} onClick={() => set({ searchOpen: !searchOpen })} />

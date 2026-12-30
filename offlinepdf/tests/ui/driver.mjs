@@ -48,7 +48,7 @@ export async function launch({ name, port, args = [], keepData = false }) {
     /** Catches copied text inside the page, so tests never touch the real clipboard. */
     catchCopies: () => page.evaluate(() => { Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async (t) => void (window.__copied = t) }); }),
     copied: () => page.evaluate(() => window.__copied ?? null),
-    painted: (i = 0) => page.waitForFunction((i) => { const c = document.querySelector(`.page[data-index="${i}"] canvas`); return c && c.width > 50; }, i, { timeout: 15000 }),
+    painted: (i = 0) => page.waitForFunction((i) => { const c = document.querySelector(`.page[data-index="${i}"] canvas`); return c && c.width > 50 && c.closest(".page").dataset.ready !== undefined; }, i, { timeout: 15000 }),
     shot: (n) => page.screenshot({ path: path.join(scratch, `${n}.png`) }),
     close: async () => { await browser.close().catch(() => {}); proc.kill(); await sleep(300); },
   };

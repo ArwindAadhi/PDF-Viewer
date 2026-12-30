@@ -2,5 +2,6 @@
 pub mod compare;
 pub mod edit;
 pub mod kind;
+pub mod lock;
 pub mod ranges;
 pub mod search;

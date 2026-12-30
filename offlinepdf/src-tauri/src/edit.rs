@@ -1,6 +1,7 @@
 //! Editing commands. Edits change the in-memory state only; saving is separate.
 use crate::state::*;
-use document_core::edit::{EditState, Op, Session};
+use document_core::edit::{EditState, Op, Session, TextEdit};
+use document_editor::retext::{Changed, PageBlocks};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -20,10 +21,9 @@ fn schedule_recovery(app: &AppHandle, doc: &Arc<OpenDoc>) {
             return;
         }
         let path = doc.path.to_string_lossy().into_owned();
-        let (dirty, state) = {
-            let s = lock(&doc.session);
-            (s.dirty(), s.state().clone())
-        };
+        // Includes words that are still being typed.
+        let state = doc.now();
+        let dirty = doc.state().dirty;
         let sources = lock(&doc.sources).clone();
         // Edits that need a second password cannot be restored, so they are not stored.
         let _ = if dirty && sources[1..].iter().all(|s| s.password.is_none()) {
@@ -60,6 +60,136 @@ pub fn edit(handle: AppHandle, app: State<App>, doc: u32, op: Op) -> Res<DocStat
     }
     lock(&d.session).apply(op)?;
     Ok(changed(&handle, &d))
+}
+
+/// The pieces of text on a page that can be changed, as they read now.
+#[tauri::command(async)]
+pub fn text_blocks(app: State<App>, doc: u32, uid: u32) -> Res<PageBlocks> {
+    let (d, e) = (app.doc(doc)?, app.engine()?);
+    let p = d.page(uid)?;
+    let Some(src) = p.src else {
+        return Ok(PageBlocks {
+            blocks: vec![],
+            scan: false,
+        });
+    };
+    crate::save::need(
+        &e,
+        &*d.source(src)?,
+        crate::save::MODIFY,
+        "changing its text",
+    )?;
+    // The list of installed fonts takes a moment, so it is made before the first letter is typed.
+    static FONTS: std::sync::Once = std::sync::Once::new();
+    FONTS.call_once(|| {
+        std::thread::spawn(document_editor::retext::warm_up);
+    });
+    let mut found = d.plain(&e, src, p.index)?.found.clone();
+    let st = d.now();
+    if let Some(c) = d.shown(&e, &st, &p)?.changed {
+        for t in st.texts.iter().filter(|t| t.page == uid) {
+            let quad = c.changed.iter().find(|c| c.block == t.block);
+            if let (Some(b), Some(c)) = (found.blocks.iter_mut().find(|b| b.id == t.block), quad) {
+                b.text = t.text.clone();
+                b.quad = c.quad;
+            }
+        }
+    }
+    Ok(found)
+}
+
+#[derive(serde::Serialize)]
+pub struct Typed {
+    state: DocState,
+    #[serde(flatten)]
+    changed: Changed,
+}
+/// Shows a piece of text with other words, without making it an editing step yet.
+#[tauri::command(async)]
+pub fn text_draft(
+    handle: AppHandle,
+    app: State<App>,
+    doc: u32,
+    uid: u32,
+    block: u32,
+    text: String,
+) -> Res<Typed> {
+    let (d, e) = (app.doc(doc)?, app.engine()?);
+    let p = d.page(uid)?;
+    let src = p.src.ok_or("This page is empty.")?;
+    crate::save::need(
+        &e,
+        &*d.source(src)?,
+        crate::save::MODIFY,
+        "changing its text",
+    )?;
+    let plain = d.plain(&e, src, p.index)?;
+    let b = plain
+        .found
+        .blocks
+        .iter()
+        .find(|b| b.id == block)
+        .ok_or("This text is no longer there.")?;
+    let edit = TextEdit {
+        page: uid,
+        block,
+        was: b.text.clone(),
+        text,
+    };
+    let before = lock(&d.draft).replace(edit.clone());
+    let show = || -> Res<Changed> {
+        let now = d.shown(&e, &d.now(), &p)?;
+        let mine = |c: &&Changed| c.block == block;
+        match now
+            .changed
+            .as_ref()
+            .and_then(|c| c.changed.iter().find(mine))
+        {
+            Some(c) => Ok(c.clone()),
+            // The original words need no new page, only the places for the cursor.
+            None => document_editor::deep(|| Ok(plain.draft.with(&[&edit])?.1.remove(0)))
+                .map_err(Into::into),
+        }
+    };
+    match show() {
+        Ok(changed) => Ok(Typed {
+            state: self::changed(&handle, &d),
+            changed,
+        }),
+        Err(x) => {
+            // What was typed last stays as it was.
+            *lock(&d.draft) = before;
+            Err(x)
+        }
+    }
+}
+/// Ends typing: the new text becomes one editing step, or is forgotten.
+#[tauri::command(async)]
+pub fn text_end(handle: AppHandle, app: State<App>, doc: u32, keep: bool) -> Res<DocState> {
+    let d = app.doc(doc)?;
+    {
+        let mut s = lock(&d.session);
+        let draft = lock(&d.draft).take().filter(|_| keep);
+        if let Some(t) = draft {
+            let now = s
+                .state()
+                .texts
+                .iter()
+                .find(|x| (x.page, x.block) == (t.page, t.block))
+                .map_or(&t.was, |x| &x.text);
+            if *now != t.text {
+                s.apply(Op::SetText { edit: t })?;
+            }
+        }
+    }
+    Ok(changed(&handle, &d))
+}
+/// Called when the tool is put away.
+#[tauri::command(async)]
+pub fn text_done(app: State<App>, doc: u32) {
+    if let Ok(d) = app.doc(doc) {
+        d.text_done();
+    }
 }
 
 /// Crops by margins as seen on screen: left, top, right, bottom in points. None removes the crop.

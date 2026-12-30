@@ -4,13 +4,60 @@ use lopdf::{dictionary, Document, Object, ObjectId, Stream};
 use rustybuzz::{Direction, Face, UnicodeBuffer};
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 use subsetter::GlyphRemapper;
+
+/// A font file kept for the life of the process, like every font a program uses.
+pub struct Loaded {
+    pub face: Face<'static>,
+    data: &'static [u8],
+    index: u32,
+}
+impl Loaded {
+    pub fn new(data: Vec<u8>, index: u32) -> Option<Loaded> {
+        // Checked first, so that a file that is no font does not stay in memory.
+        Face::from_slice(&data, index)?;
+        let data: &'static [u8] = Box::leak(data.into_boxed_slice());
+        Some(Loaded {
+            face: Face::from_slice(data, index)?,
+            data,
+            index,
+        })
+    }
+}
+/// Fonts found for text that is changed in place; they follow the fixed list below in the numbering.
+static EXTRA: RwLock<Vec<(String, Option<&'static Loaded>)>> = RwLock::new(vec![]);
+/// Number of a further font. `key` tells whether it is loaded already.
+pub fn add(key: &str, load: impl FnOnce() -> Option<Loaded>) -> Option<usize> {
+    let find = |v: &Vec<(String, Option<&'static Loaded>)>| v.iter().position(|x| x.0 == key);
+    let known = find(&EXTRA.read().unwrap_or_else(|e| e.into_inner()));
+    let i = known.unwrap_or_else(|| {
+        let l = load().map(|l| &*Box::leak(Box::new(l)));
+        let mut v = EXTRA.write().unwrap_or_else(|e| e.into_inner());
+        find(&v).unwrap_or_else(|| {
+            v.push((key.into(), l));
+            v.len() - 1
+        })
+    });
+    loaded(FONTS.len() + i).map(|_| FONTS.len() + i)
+}
+pub fn loaded(i: usize) -> Option<&'static Loaded> {
+    match FONTS.get(i) {
+        Some(f) => f.load(),
+        None => {
+            EXTRA
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(i - FONTS.len())?
+                .1
+        }
+    }
+}
 
 struct Candidate {
     file: &'static str,
     bold: bool,
-    face: OnceLock<Option<(Face<'static>, &'static [u8])>>,
+    face: OnceLock<Option<Loaded>>,
 }
 const fn font(file: &'static str, bold: bool) -> Candidate {
     Candidate {
@@ -91,7 +138,7 @@ static FONTS: [Candidate; 38] = [
     font("NotoSansCJK-Regular.ttc", false),
 ];
 impl Candidate {
-    fn load(&self) -> Option<&(Face<'static>, &'static [u8])> {
+    fn load(&self) -> Option<&Loaded> {
         self.face
             .get_or_init(|| {
                 let dir: std::path::PathBuf = if cfg!(target_os = "android") {
@@ -104,22 +151,19 @@ impl Candidate {
                         |w| std::path::PathBuf::from(w).join("Fonts"),
                     )
                 };
-                // Kept for the life of the process, like every font a program uses.
-                let data: &'static [u8] =
-                    Box::leak(std::fs::read(dir.join(self.file)).ok()?.into_boxed_slice());
-                Some((Face::from_slice(data, 0)?, data))
+                Loaded::new(std::fs::read(dir.join(self.file)).ok()?, 0)
             })
             .as_ref()
     }
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Glyph {
-    id: u16,
+pub struct Glyph {
+    pub id: u16,
     /// in ems
-    advance: f32,
-    dx: f32,
-    dy: f32,
+    pub advance: f32,
+    pub dx: f32,
+    pub dy: f32,
 }
 struct Run {
     font: usize,
@@ -160,7 +204,7 @@ impl Needs {
 }
 
 fn pick(c: char, bold: bool, last: Option<usize>) -> usize {
-    let has = |i: usize| matches!(FONTS[i].load(), Some((f, _)) if f.glyph_index(c).is_some_and(|g| g.0 != 0));
+    let has = |i: usize| matches!(FONTS[i].load(), Some(f) if f.face.glyph_index(c).is_some_and(|g| g.0 != 0));
     // Marks and joiners stay with the text they belong to.
     if let Some(l) = last {
         if (c.is_whitespace() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{300}'..='\u{36f}'))
@@ -183,6 +227,38 @@ fn pick(c: char, bold: bool, last: Option<usize>) -> usize {
         }
     }
     first.unwrap_or(0)
+}
+
+/// Places the shapes of one piece of text; also returns the byte each shape belongs to.
+pub fn glyphs(
+    face: &Face,
+    s: &str,
+    rtl: bool,
+    features: &[rustybuzz::Feature],
+) -> (Vec<Glyph>, Vec<u32>) {
+    let mut b = UnicodeBuffer::new();
+    b.push_str(s);
+    b.guess_segment_properties();
+    b.set_direction(if rtl {
+        Direction::RightToLeft
+    } else {
+        Direction::LeftToRight
+    });
+    let out = rustybuzz::shape(face, features, b);
+    let em = face.units_per_em() as f32;
+    (
+        out.glyph_infos()
+            .iter()
+            .zip(out.glyph_positions())
+            .map(|(i, p)| Glyph {
+                id: i.glyph_id as u16,
+                advance: p.x_advance as f32 / em,
+                dx: p.x_offset as f32 / em,
+                dy: p.y_offset as f32 / em,
+            })
+            .collect(),
+        out.glyph_infos().iter().map(|i| i.cluster).collect(),
+    )
 }
 
 pub fn shape(text: &str, bold: bool) -> Line {
@@ -215,31 +291,10 @@ pub fn shape(text: &str, bold: bool) -> Line {
                 parts.reverse();
             }
             for (font, s) in parts {
-                let Some((face, _)) = FONTS[font].load() else {
+                let Some(f) = FONTS[font].load() else {
                     continue;
                 };
-                let mut b = UnicodeBuffer::new();
-                b.push_str(&s);
-                b.guess_segment_properties();
-                b.set_direction(if rtl {
-                    Direction::RightToLeft
-                } else {
-                    Direction::LeftToRight
-                });
-                let out = rustybuzz::shape(face, &[], b);
-                let em = face.units_per_em() as f32;
-                let glyphs: Vec<Glyph> = out
-                    .glyph_infos()
-                    .iter()
-                    .zip(out.glyph_positions())
-                    .map(|(i, p)| Glyph {
-                        id: i.glyph_id as u16,
-                        advance: p.x_advance as f32 / em,
-                        dx: p.x_offset as f32 / em,
-                        dy: p.y_offset as f32 / em,
-                    })
-                    .collect();
-                let clusters: Vec<u32> = out.glyph_infos().iter().map(|i| i.cluster).collect();
+                let (glyphs, clusters) = glyphs(&f.face, &s, rtl, &[]);
                 let complex =
                     glyphs.len() != s.chars().count() || clusters.windows(2).any(|w| w[0] >= w[1]);
                 line.width += glyphs.iter().map(|g| g.advance).sum::<f32>();
@@ -284,6 +339,34 @@ pub fn wrap(text: &str, width: f32, bold: bool) -> Vec<String> {
 }
 
 impl Fonts {
+    /// Registers one shape of a font for use on a page: the font object, the code to write, and its width in ems.
+    pub fn glyph(
+        &mut self,
+        doc: &mut Document,
+        font: usize,
+        id: u16,
+        text: Option<&str>,
+    ) -> (ObjectId, u16, f32) {
+        let u = self.used.entry(font).or_insert_with(|| Used {
+            id: doc.new_object_id(),
+            map: GlyphRemapper::new(),
+            unicode: BTreeMap::new(),
+            widths: BTreeMap::new(),
+        });
+        let new = u.map.remap(id);
+        if let Some(t) = text {
+            u.unicode.entry(new).or_insert_with(|| t.into());
+        }
+        let w = *u.widths.entry(new).or_insert_with(|| {
+            loaded(font).map_or(0.0, |f| {
+                f.face
+                    .glyph_hor_advance(ttf_parser::GlyphId(id))
+                    .unwrap_or(0) as f32
+                    / f.face.units_per_em() as f32
+            })
+        });
+        (u.id, new, w)
+    }
     /// Appends text drawing operators. `flip` is for content whose y axis points down.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
@@ -337,7 +420,7 @@ impl Fonts {
                     }
                 }
                 let natural = *u.widths.entry(id).or_insert_with(|| {
-                    let f = &FONTS[run.font].load().unwrap().0;
+                    let f = &loaded(run.font).unwrap().face;
                     f.glyph_hor_advance(ttf_parser::GlyphId(g.id)).unwrap_or(0) as f32
                         / f.units_per_em() as f32
                 });
@@ -369,8 +452,9 @@ impl Fonts {
     /// Writes the font objects; call once, after all text was drawn.
     pub fn finish(self, doc: &mut Document) -> Result<(), String> {
         for (k, u) in self.used {
-            let (face, data) = FONTS[k].load().ok_or("A font could not be read.")?;
-            let sub = subsetter::subset(data, 0, &u.map)
+            let f = loaded(k).ok_or("A font could not be read.")?;
+            let face = &f.face;
+            let sub = subsetter::subset(f.data, f.index, &u.map)
                 .map_err(|e| format!("A font could not be embedded: {e:?}"))?;
             let em = face.units_per_em() as f32;
             let k1000 = |v: i16| (v as f32 * 1000.0 / em) as i64;
@@ -407,7 +491,7 @@ impl Fonts {
                 "Type" => "FontDescriptor", "FontName" => name.as_str(), "Flags" => 4,
                 "FontBBox" => vec![k1000(b.x_min).into(), k1000(b.y_min).into(), k1000(b.x_max).into(), k1000(b.y_max).into()],
                 "ItalicAngle" => 0, "Ascent" => k1000(face.ascender()), "Descent" => k1000(face.descender()),
-                "CapHeight" => k1000(face.capital_height().unwrap_or(face.ascender())), "StemV" => if FONTS[k].bold { 140 } else { 80 },
+                "CapHeight" => k1000(face.capital_height().unwrap_or(face.ascender())), "StemV" => if face.weight().to_number() >= 600 { 140 } else { 80 },
                 if truetype { "FontFile2" } else { "FontFile3" } => file,
             });
             let mut w = vec![];
@@ -453,17 +537,26 @@ impl Fonts {
     }
 }
 
+/// Whether the font can be cut down to the shapes that are used.
+pub fn can_subset(data: &[u8], index: u32, glyph: u16) -> bool {
+    let mut m = GlyphRemapper::new();
+    m.remap(glyph);
+    subsetter::subset(data, index, &m).is_ok()
+}
+
 /// A font without shapes for text that is never painted: the code of every character is the character itself, so all
 /// scripts can be stored exactly. Half an em wide each.
 pub fn blank_font(doc: &mut Document) -> Result<ObjectId, String> {
-    let (_, data) = (0..FONTS.len())
+    let data = (0..FONTS.len())
         .find_map(|i| {
             FONTS[i].load().filter(|f| {
-                f.0.raw_face()
+                f.face
+                    .raw_face()
                     .table(ttf_parser::Tag::from_bytes(b"glyf"))
                     .is_some()
             })
         })
+        .map(|f| f.data)
         .ok_or("No font was found on this computer.")?;
     let sub = subsetter::subset(data, 0, &GlyphRemapper::new())
         .map_err(|e| format!("A font could not be embedded: {e:?}"))?;

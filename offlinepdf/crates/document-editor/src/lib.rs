@@ -1,5 +1,6 @@
 //! Writes a new PDF from untouched source files plus the edits kept in memory.
 mod forms;
+pub mod retext;
 mod shapes;
 mod shrink;
 pub use shrink::Shrink;
@@ -8,7 +9,8 @@ pub mod text;
 pub mod xfa;
 
 use document_core::edit::{Decor, EditState, OutlineNode, PageRef, Uid};
-use lopdf::{dictionary, Dictionary, Document, LoadOptions, Object, ObjectId, Stream};
+pub use lopdf::Document;
+use lopdf::{dictionary, Dictionary, LoadOptions, Object, ObjectId, Stream};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 use text::{n, shape, Fonts, Needs};
@@ -103,6 +105,22 @@ pub fn build(
             .name("save".into())
             .stack_size(64 << 20)
             .spawn_scoped(s, || Builder::run(sources, state, options, host))
+            .map_err(|e| Error::Other(e.to_string()))?
+            .join()
+            .unwrap_or_else(|_| Err("This PDF has a structure that could not be processed.".into()))
+    })
+}
+
+/// Reads a document the way `build` does.
+pub fn load(i: usize, s: &SourceFile, host: &dyn Host) -> Result<Document, Error> {
+    deep(|| Ok(read(i, s, host)?.0))
+}
+/// Runs with a large stack, because hostile files nest deeply.
+pub fn deep<T: Send>(f: impl FnOnce() -> Result<T, Error> + Send) -> Result<T, Error> {
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn_scoped(s, f)
             .map_err(|e| Error::Other(e.to_string()))?
             .join()
             .unwrap_or_else(|_| Err("This PDF has a structure that could not be processed.".into()))
@@ -324,7 +342,8 @@ fn read(i: usize, s: &SourceFile, host: &dyn Host) -> Result<(Document, bool), E
         }
         Ok(d)
     };
-    match load(&s.bytes, s.password.as_deref()) {
+    let own = document_core::lock::separate(&s.bytes);
+    match load(own.as_deref().unwrap_or(&s.bytes), s.password.as_deref()) {
         Ok(d) => Ok((d, false)),
         Err(first) => match host.repaired(i) {
             Ok(b) => Ok((load(&b, None)?, true)),
@@ -559,6 +578,10 @@ impl<'a> Builder<'a> {
 
         // Copies were made from unedited pages; now apply what belongs to each page.
         for (i, (p, id)) in state.pages.iter().zip(&out).enumerate() {
+            let texts: Vec<_> = state.texts.iter().filter(|t| t.page == p.uid).collect();
+            if !texts.is_empty() {
+                retext::apply(&mut self.doc, *id, &texts, &mut self.fonts)?;
+            }
             let own = self
                 .doc
                 .get_dictionary(*id)?

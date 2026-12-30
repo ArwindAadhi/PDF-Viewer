@@ -91,7 +91,7 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
         })
         .and_then(|v| <[f32; 4]>::try_from(v).ok());
     let budget = num("b").map(|b| Duration::from_millis(b as u64));
-    let state = lock(&doc.session).state().clone();
+    let state = doc.now();
     let p = state
         .pages
         .iter()
@@ -127,7 +127,8 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
             hit.to_vec(),
         ));
     }
-    let disk = (hide.is_empty() && crop.is_none() && !doc.encrypted)
+    let edited = !OpenDoc::text_key(&state, uid).is_empty();
+    let disk = (!edited && hide.is_empty() && crop.is_none() && !doc.encrypted)
         .then(|| format!("{}|{}|{content}", source.path.display(), source.stamp));
     if budget.is_some() {
         // Drawn while the window was loading, see `App::open_early`.
@@ -135,6 +136,7 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
         if let Some((e, i, b)) = early {
             if (e, i) == (source.engine, p.index)
                 && hide.is_empty()
+                && !edited
                 && crop.or(p.crop).is_none()
                 && p.rot == 0
             {
@@ -163,8 +165,9 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
             return Err(PdfError::Cancelled.into());
         }
     }
+    let shown = doc.shown(&app.engine()?, &state, &p)?;
     let spec = RenderSpec {
-        page: p.index,
+        page: shown.index,
         width: w,
         height: h,
         rotate: p.rot,
@@ -175,7 +178,7 @@ fn page(app: &App, doc: &str, uid: &str, q: &HashMap<&str, &str>) -> Res<Reply> 
     };
     let started = Instant::now();
     let r = app.engine()?.render(
-        source.engine,
+        shown.engine,
         spec,
         num("p").unwrap_or(1).min(6) as u8,
         cancel,

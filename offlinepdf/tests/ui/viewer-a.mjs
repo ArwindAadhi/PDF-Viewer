@@ -41,7 +41,7 @@ await check("search: count, next, wrap, case, whole word, list", async () => {
   await page.fill("#find", "UNIQUEWORD8"); await page.getByRole("button", { name: "Match case" }).click(); await page.locator(".count", { hasText: "No matches" }).waitFor();
   await page.getByRole("button", { name: "Match case" }).click(); await page.getByRole("button", { name: "Whole words" }).click();
   await page.fill("#find", "river stone"); await page.locator(".count", { hasText: / of \d+$/ }).waitFor(); await page.getByRole("button", { name: "List", exact: true }).click();
-  ok(await page.locator(".result mark").count() > 5, "results listed"); const n0 = (await a.tab()).search.at; await page.locator(".result.now + .result").click(); eq((await a.tab()).search.at, n0 + 1); ok(await page.locator(".hit.now").count() > 0, "match is highlighted");
+  await page.locator(".result mark").nth(5).waitFor({ state: "attached" }); const n0 = (await a.tab()).search.at; await page.locator(".result.now + .result").click(); eq((await a.tab()).search.at, n0 + 1); ok(await page.locator(".hit.now").count() > 0, "match is highlighted");
   await page.keyboard.press("Escape"); eq((await a.tab()).search, null);
 });
 /** Checks that dragging over the text on screen selects it, using the picture itself as the reference. */
@@ -61,6 +61,7 @@ async function dragText(index) {
   const tall = ink[3] - ink[1] > ink[2] - ink[0], mid = [(ink[0] + ink[2]) / 2, (ink[1] + ink[3]) / 2];
   const [p, q] = tall ? [[mid[0], ink[1] - 3], [mid[0], ink[3] + 3]] : [[ink[0] - 3, mid[1]], [ink[2] + 3, mid[1]]];
   await page.mouse.move(...p); await page.mouse.down(); await sleep(120); await page.mouse.move(...mid, { steps: 3 }); await page.mouse.move(...q, { steps: 4 }); await sleep(200); await page.mouse.move(q[0] + 1, q[1] + 1); await sleep(200); await page.mouse.up();
+  await c.locator(".sel").first().waitFor({ state: "attached", timeout: 3000 }).catch(() => {});
   const s = await c.locator(".sel").evaluateAll((v) => v.map((x) => x.getBoundingClientRect()).reduce((b, r) => [Math.min(b[0], r.left), Math.min(b[1], r.top), Math.max(b[2], r.right), Math.max(b[3], r.bottom)], [1e9, 1e9, 0, 0]));
   return { ink, sel: s };
 }

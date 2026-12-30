@@ -6,6 +6,7 @@ import type { Geom, PageMeta, PageText, PageView, Rect, Tab } from "../types";
 import { followLink } from "./actions";
 import { AnnotLayer, DecorLayer, FormLayer } from "./AnnotLayer";
 import { metas, texts } from "./cache";
+import { TextLayer } from "./TextLayer";
 
 /** Above this size a page is drawn at lower resolution with a sharp tile over the visible part. */
 const MAX_AREA = 9_000_000;
@@ -115,10 +116,11 @@ export const Page = memo(function Page({ tab, page, index, x, y, w, h, visible, 
     return () => void (on = false);
   }, [doc, page.uid, page.key, wantText, page.blank]);
 
+  const editing = useStore((s) => s.tool === "edittext" && s.chrome === "full");
   const scale = w / page.w;
   const geom = meta?.geom;
   return (
-    <div className="page" data-index={index} data-uid={page.uid} style={{ left: x, top: y, width: w, height: h }} role="img" aria-label={`Page ${index + 1} of ${tab.state.pages.length}`}>
+    <div className="page" data-index={index} data-uid={page.uid} data-ready={geom && text ? "" : undefined} style={{ left: x, top: y, width: w, height: h }} role="img" aria-label={`Page ${index + 1} of ${tab.state.pages.length}`}>
       <div className="paper">
         {tab.state.decor?.background && <div className="page-bg" style={{ background: tab.state.decor.background }} />}
         <canvas ref={canvas} className={tab.state.decor?.background ? "multiply" : ""} />
@@ -136,6 +138,7 @@ export const Page = memo(function Page({ tab, page, index, x, y, w, h, visible, 
       {geom && <Links meta={meta} geom={geom} scale={scale} tab={tab} />}
       {geom && <FormLayer tab={tab} page={page} geom={geom} scale={scale} active={visible} />}
       {geom && <AnnotLayer tab={tab} page={page} geom={geom} scale={scale} meta={meta} text={text} />}
+      {geom && visible && editing && !page.blank && <TextLayer tab={tab} page={page} geom={geom} active={active} />}
       {error && <div className="page-error">{error}</div>}
       {visible && active && text && <p className="sr-only">{text.text}</p>}
     </div>

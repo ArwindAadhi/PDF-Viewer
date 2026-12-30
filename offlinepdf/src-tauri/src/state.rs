@@ -1,7 +1,7 @@
 //! Shared application state and open documents.
 use crate::cache::{DiskCache, MemCache};
 use crate::files;
-use document_core::edit::{EditState, PageRef, Session, Uid};
+use document_core::edit::{EditState, PageRef, Session, TextEdit, Uid};
 use document_storage::Store;
 use pdf_engine::{prio, DocId, Engine, PageGeom, PageText};
 use serde::{Deserialize, Serialize};
@@ -73,10 +73,50 @@ pub struct OpenDoc {
     /// grows with every save, so pictures of the earlier file are not reused
     pub gen: u32,
     text: Mutex<TextCache>,
+    /// text that is being typed and is not an editing step yet
+    pub draft: Mutex<Option<TextEdit>>,
+    pages: Mutex<Edited>,
+}
+/// Pages whose own text is changed are shown from a small document of their own.
+#[derive(Default)]
+struct Edited {
+    /// the file that pages were taken from last
+    whole: Option<(u32, Arc<document_editor::Document>)>,
+    plain: Vec<((u32, u32), Arc<Plain>)>,
+    drawn: Vec<(String, Arc<Drawn>)>,
+}
+pub struct Plain {
+    pub draft: document_editor::retext::Draft,
+    pub found: document_editor::retext::PageBlocks,
+}
+pub struct Drawn {
+    engine: Engine,
+    id: DocId,
+    pub changed: Vec<document_editor::retext::Changed>,
+}
+impl Drop for Drawn {
+    fn drop(&mut self) {
+        self.engine.close(self.id);
+    }
+}
+/// Where the picture and the text of a page come from. The document stays open as long as this exists.
+pub struct Shown {
+    pub engine: DocId,
+    pub index: u32,
+    pub changed: Option<Arc<Drawn>>,
+}
+struct Repair<'a>(&'a Engine, DocId);
+impl document_editor::Host for Repair<'_> {
+    fn repaired(&self, _: usize) -> Result<Vec<u8>, String> {
+        self.0.normalized(self.1, true).map_err(|e| e.to_string())
+    }
+    fn image(&self, _: &str) -> Result<Vec<u8>, String> {
+        Err("There are no pictures here.".into())
+    }
 }
 #[derive(Default)]
 struct TextCache {
-    pages: HashMap<(u32, u32), (u64, Arc<PageText>)>,
+    pages: HashMap<(u32, u32, String), (u64, Arc<PageText>)>,
     tick: u64,
 }
 const TEXT_PAGES: usize = 400;
@@ -127,6 +167,8 @@ impl OpenDoc {
             rev: AtomicU32::new(1),
             gen: 0,
             text: Mutex::default(),
+            draft: Mutex::default(),
+            pages: Mutex::default(),
         }
     }
     /// The same document after saving: pages keep their ids, history starts over.
@@ -193,11 +235,127 @@ impl OpenDoc {
             blake3::hash(gone.join("|").as_bytes()).to_hex()[..10].to_string()
         };
         format!(
-            "{}.{}.{}.{crop}.{gone}",
+            "{}.{}.{}.{crop}.{gone}.{}",
             p.src.map_or("b".into(), |s| s.to_string()),
             p.index,
-            p.rot
+            p.rot,
+            Self::text_key(state, p.uid)
         )
+    }
+    /// Stands for the changes in the page's own text; empty without any.
+    pub fn text_key(state: &EditState, uid: Uid) -> String {
+        let mut h = blake3::Hasher::new();
+        let mut any = false;
+        for t in state.texts.iter().filter(|t| t.page == uid) {
+            any = true;
+            h.update(&t.block.to_le_bytes());
+            h.update(&(t.text.len() as u64).to_le_bytes());
+            h.update(t.text.as_bytes());
+        }
+        if any {
+            h.finalize().to_hex()[..20].to_string()
+        } else {
+            String::new()
+        }
+    }
+    /// The edits as the user sees them now, including text that is still being typed.
+    pub fn now(&self) -> Arc<EditState> {
+        let s = lock(&self.session).state().clone();
+        self.with_draft(s)
+    }
+    fn with_draft(&self, s: Arc<EditState>) -> Arc<EditState> {
+        let Some(t) = lock(&self.draft).clone() else {
+            return s;
+        };
+        let mut s = (*s).clone();
+        s.texts.retain(|x| (x.page, x.block) != (t.page, t.block));
+        if t.text != t.was {
+            s.texts.push(t);
+            s.texts.sort_by_key(|t| (t.page, t.block));
+        }
+        Arc::new(s)
+    }
+    /// The page without changes, with the pieces of text that can be changed.
+    pub fn plain(&self, e: &Engine, src: u32, index: u32) -> Res<Arc<Plain>> {
+        let mut g = lock(&self.pages);
+        if let Some(i) = g.plain.iter().position(|x| x.0 == (src, index)) {
+            let x = g.plain.remove(i);
+            g.plain.push(x);
+            return Ok(g.plain.last().unwrap().1.clone());
+        }
+        let whole = match &g.whole {
+            Some((s, d)) if *s == src => d.clone(),
+            _ => {
+                let s = self.source(src)?;
+                let file = document_editor::SourceFile {
+                    bytes: e.bytes(s.engine)?.0,
+                    password: s.password.clone(),
+                    count: s.count,
+                };
+                let d = Arc::new(document_editor::load(0, &file, &Repair(e, s.engine))?);
+                g.whole = Some((src, d.clone()));
+                d
+            }
+        };
+        let p = Arc::new(document_editor::deep(|| {
+            let draft = document_editor::retext::Draft::new(&whole, index)?;
+            Ok(Plain {
+                found: draft.blocks()?,
+                draft,
+            })
+        })?);
+        if g.plain.len() >= 8 {
+            g.plain.remove(0);
+        }
+        g.plain.push(((src, index), p.clone()));
+        Ok(p)
+    }
+    /// Frees what only editing text needs.
+    pub fn text_done(&self) {
+        lock(&self.pages).whole = None;
+    }
+    pub fn shown(&self, e: &Engine, st: &EditState, p: &PageRef) -> Res<Shown> {
+        let src = p.src.ok_or("This page is empty.")?;
+        let key = Self::text_key(st, p.uid);
+        if key.is_empty() {
+            return Ok(Shown {
+                engine: self.source(src)?.engine,
+                index: p.index,
+                changed: None,
+            });
+        }
+        let key = format!("{src}.{}.{key}", p.index);
+        let give = |d: &Arc<Drawn>| Shown {
+            engine: d.id,
+            index: 0,
+            changed: Some(d.clone()),
+        };
+        let find = |g: &mut Edited| {
+            let i = g.drawn.iter().position(|x| x.0 == key)?;
+            let x = g.drawn.remove(i);
+            g.drawn.push(x);
+            Some(give(&g.drawn.last().unwrap().1))
+        };
+        if let Some(s) = find(&mut lock(&self.pages)) {
+            return Ok(s);
+        }
+        let plain = self.plain(e, src, p.index)?;
+        let edits: Vec<_> = st.texts.iter().filter(|t| t.page == p.uid).collect();
+        let (bytes, changed) = document_editor::deep(|| plain.draft.with(&edits))?;
+        let d = Arc::new(Drawn {
+            engine: e.clone(),
+            id: e.open_bytes(bytes, None)?.0,
+            changed,
+        });
+        let mut g = lock(&self.pages);
+        if let Some(s) = find(&mut g) {
+            return Ok(s);
+        }
+        if g.drawn.len() >= 12 {
+            g.drawn.remove(0);
+        }
+        g.drawn.push((key, d.clone()));
+        Ok(give(&d))
     }
     pub fn geometry(&self, e: &Engine, p: &PageRef) -> Res<PageGeom> {
         let g = match p.src {
@@ -264,11 +422,12 @@ impl OpenDoc {
     }
     pub fn state(&self) -> DocState {
         let s = lock(&self.session);
-        let st = s.state();
+        let st = &*self.with_draft(s.state().clone());
+        let typed = st.texts != s.state().texts;
         DocState {
             id: self.id,
             rev: self.rev.load(Ordering::Relaxed),
-            dirty: s.dirty(),
+            dirty: s.dirty() || typed,
             can_undo: s.can_undo(),
             can_redo: s.can_redo(),
             pages: self.views(st),
@@ -280,25 +439,31 @@ impl OpenDoc {
             outline: st.outline.clone(),
         }
     }
-    pub fn text(&self, e: &Engine, src: u32, index: u32, prio: u8) -> Res<Arc<PageText>> {
+    pub fn text(&self, e: &Engine, st: &EditState, p: &PageRef, prio: u8) -> Res<Arc<PageText>> {
+        let key = (
+            p.src.ok_or("This page is empty.")?,
+            p.index,
+            Self::text_key(st, p.uid),
+        );
         {
             let mut t = lock(&self.text);
             t.tick += 1;
             let now = t.tick;
-            if let Some(x) = t.pages.get_mut(&(src, index)) {
+            if let Some(x) = t.pages.get_mut(&key) {
                 x.0 = now;
                 return Ok(x.1.clone());
             }
         }
-        let v = Arc::new(e.text(self.source(src)?.engine, index, prio)?);
+        let s = self.shown(e, st, p)?;
+        let v = Arc::new(e.text(s.engine, s.index, prio)?);
         let mut t = lock(&self.text);
         if t.pages.len() >= TEXT_PAGES {
-            if let Some(k) = t.pages.iter().min_by_key(|x| x.1 .0).map(|x| *x.0) {
+            if let Some(k) = t.pages.iter().min_by_key(|x| x.1 .0).map(|x| x.0.clone()) {
                 t.pages.remove(&k);
             }
         }
         let now = t.tick;
-        t.pages.insert((src, index), (now, v.clone()));
+        t.pages.insert(key, (now, v.clone()));
         Ok(v)
     }
 }

@@ -11,8 +11,9 @@ pub type Result<T> = std::result::Result<T, String>;
 
 pub fn load(bytes: &[u8], password: Option<&str>) -> Result<Document> {
     let e = |e: lopdf::Error| format!("The structure of this PDF could not be read: {e}");
+    let own = document_core::lock::separate(bytes);
     let mut d = Document::load_mem_with_options(
-        bytes,
+        own.as_deref().unwrap_or(bytes),
         LoadOptions {
             password: password.map(String::from),
             ..Default::default()

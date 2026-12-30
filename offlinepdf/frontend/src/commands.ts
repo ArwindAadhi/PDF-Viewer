@@ -2,9 +2,10 @@ import { pick } from "./files";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { call } from "./api";
 import { offerRecovery } from "./start";
-import { activeTab, closeTab, edit, fail, get, goTo, hooks, openFile, patchTab, reopenClosed, set, setFit, setUi, setView, showHit, tabOf, toast, undo } from "./store";
+import { activeTab, closeTab, edit, fail, get, goTo, hooks, openFile, patchTab, reopenClosed, set, setFit, setUi, setView, settle, showHit, tabOf, toast, undo } from "./store";
 import { copySelection, selectAll } from "./reader/actions";
 import { remove } from "./reader/annots";
+import { PHONE } from "./platform";
 import { viewports } from "./reader/Viewport";
 import type { Bookmark } from "./types";
 
@@ -76,7 +77,7 @@ export function onKey(e: KeyboardEvent) {
   if (c && k === "w") return did(() => closeTab(t.id));
   if (c && k === "f") return did(() => (set({ searchOpen: true, chrome: s.chrome === "present" ? s.chrome : "full" }), setTimeout(() => document.querySelector<HTMLInputElement>("#find")?.select(), 30)));
   if (c && k === "s") return did(() => hooks.save(t.id, e.shiftKey));
-  if (c && k === "p") return did(() => hooks.print(t.id));
+  if (c && k === "p") return did(() => settle().then(() => hooks.print(t.id)));
   if (e.key === "F3" || (c && k === "g")) return did(() => t.search && showHit(t.id, t.search.at + (e.shiftKey ? -1 : 1)));
   if (c && (k === "=" || k === "+")) return did(() => v?.zoomBy(1.2));
   if (c && k === "-") return did(() => v?.zoomBy(1 / 1.2));
@@ -114,7 +115,7 @@ export function onKey(e: KeyboardEvent) {
     case "ArrowUp": return did(() => (single && el && el.scrollTop <= 0 ? v?.step(-1) : el?.scrollBy(0, -60)));
     case " ": return did(() => (s.chrome === "present" || single ? v?.step(e.shiftKey ? -1 : 1) : el?.scrollBy(0, (e.shiftKey ? -1 : 1) * el.clientHeight * 0.9)));
   }
-  const tools: Record<string, typeof s.tool> = { v: "select", h: "hand", p: "ink", t: "text", n: "note", e: "eraser" };
-  if (tools[k] && s.chrome !== "present") return did(() => set({ tool: tools[k], annotBar: s.annotBar || !["v", "h"].includes(k) }));
+  const tools: Record<string, typeof s.tool> = { v: "select", h: "hand", p: "ink", t: "text", n: "note", e: "eraser", ...(PHONE ? {} : { x: "edittext" }) };
+  if (tools[k] && s.chrome !== "present") return did(() => set({ tool: tools[k], annotBar: s.annotBar || !["v", "h", "x"].includes(k) }));
   void tabOf;
 }

@@ -4,19 +4,19 @@ import { PHONE } from "./platform";
 import type { DocRow, DocState, Fit, Opened, SearchBatch, Tab, UiSettings, View } from "./types";
 
 export type Screen = "home" | "recent" | "all" | "favorites" | "collections" | "convert" | "settings";
-export type Tool = "select" | "hand" | "highlight" | "underline" | "strikeout" | "ink" | "marker" | "eraser" | "text" | "note" | "rect" | "ellipse" | "line" | "arrow" | "image" | "sign";
+export type Tool = "select" | "hand" | "highlight" | "underline" | "strikeout" | "ink" | "marker" | "eraser" | "text" | "note" | "rect" | "ellipse" | "line" | "arrow" | "image" | "sign" | "edittext";
 export interface ToolStyle { color: string; width: number; opacity: number; size: number; fill: string | null }
 export interface Dialog { id: number; kind: string; props: Record<string, unknown>; done: (v: unknown) => void }
 export interface State {
   ready: boolean; version: string; screen: Screen; tabs: Tab[]; active: number | null; split: number | null; syncScroll: boolean;
   ui: UiSettings; recents: DocRow[]; closed: { path: string; name: string }[]; toasts: { id: number; text: string; bad: boolean; action?: { label: string; run: () => void } }[];
   dialogs: Dialog[]; chrome: "full" | "reading" | "present"; searchOpen: boolean; tool: Tool; styles: Record<string, ToolStyle>; editPages: boolean; annotBar: boolean;
-  selected: string | null; image: { key: string; w: number; h: number } | null; libraryRev: number; busy: string | null; blocking: string | null; /** document whose XFA form is open */ xfa: number | null; diagnostics: boolean;
+  selected: string | null; image: { key: string; w: number; h: number } | null; libraryRev: number; busy: string | null; blocking: string | null; /** shown while text of the PDF is edited */ textNote: { text: string; warn: boolean } | null; /** document whose XFA form is open */ xfa: number | null; diagnostics: boolean;
 }
 const style = (color: string, width = 2, opacity = 1, size = 12): ToolStyle => ({ color, width, opacity, size, fill: null });
 let state: State = {
   ready: false, version: "", screen: "home", tabs: [], active: null, split: null, syncScroll: false, recents: [], closed: [], toasts: [], dialogs: [],
-  chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, blocking: null, xfa: null, diagnostics: false,
+  chrome: "full", searchOpen: false, tool: "select", editPages: false, annotBar: false, selected: null, image: null, libraryRev: 0, busy: null, blocking: null, textNote: null, xfa: null, diagnostics: false,
   ui: { theme: "system", paper: "normal", background: null, panel: !PHONE, panelTab: "pages", panelWidth: 256, memoryMb: PHONE ? 64 : 256, diskMb: PHONE ? 64 : 256, restoreTabs: true, defaultFit: "width", officeFolder: "", tesseractFolder: "", ocrLanguage: "" },
   styles: {
     highlight: style("#ffd84d", 1, 0.45), underline: style("#2e7d4f", 1.2), strikeout: style("#c8372d", 1.2), ink: style("#1f4fa3", 2), marker: style("#ffd84d", 12, 0.4),
@@ -142,10 +142,19 @@ export function applyState(s: DocState) {
 }
 /** Changes are sent one after the other; calls running at the same time could overtake each other. */
 let queue: Promise<unknown> = Promise.resolve();
-export function change(cmd: string, args: Record<string, unknown>): Promise<DocState> {
-  const r = queue.then(() => call<DocState>(cmd, args));
-  queue = r.catch(() => undefined);
-  return r;
+export function change<T = DocState>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  const send = () => {
+    const r = queue.then(() => call<T>(cmd, args));
+    queue = r.catch(() => undefined);
+    return r;
+  };
+  // Words that are being typed in the page become an editing step of their own first.
+  return cmd.startsWith("text_") ? send() : hooks.finishText().then(send);
+}
+/** Waits until nothing typed or changed is still on its way. */
+export async function settle() {
+  await hooks.finishText();
+  await queue;
 }
 export async function edit(doc: number, op: Record<string, unknown>) {
   try {
@@ -187,9 +196,10 @@ export function saveTabs() {
 }
 
 /** Set by the save feature; returns false if the document is still unsaved. */
-export const hooks: { save: (id: number, as?: boolean) => Promise<boolean>; print: (id: number) => void; busy: () => boolean; /** false if the open XFA form is not to be left */ leaveForm: () => Promise<boolean> } = { save: async () => false, print: () => undefined, busy: () => false, leaveForm: async () => true };
+export const hooks: { save: (id: number, as?: boolean) => Promise<boolean>; print: (id: number) => void; busy: () => boolean; /** false if the open XFA form is not to be left */ leaveForm: () => Promise<boolean>; /** ends typing in the page and keeps the words */ finishText: () => Promise<void> } = { finishText: async () => undefined, save: async () => false, print: () => undefined, busy: () => false, leaveForm: async () => true };
 
 export async function closeTab(id: number): Promise<boolean> {
+  await settle();
   const t = tabOf(id);
   if (!t) return true;
   if (t.state.dirty) {

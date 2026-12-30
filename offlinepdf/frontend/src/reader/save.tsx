@@ -2,7 +2,7 @@ import { pick, pickSave } from "../files";
 import { ArrowDown, ArrowUp, FilePlus2, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { call, channel, errorOf, newId } from "../api";
-import { applyState, ask, edit, fail, get, hooks, openFile, patchTab, saveTabs, set, tabOf, toast, undo, useStore } from "../store";
+import { applyState, ask, edit, fail, get, hooks, openFile, patchTab, saveTabs, set, settle, tabOf, toast, undo, useStore } from "../store";
 import type { OutlineNode, Saved, Tab } from "../types";
 import { Btn } from "../ui/bits";
 import { Actions } from "../ui/Dialogs";
@@ -20,6 +20,7 @@ export const today = () => new Date().toLocaleDateString();
 export async function blocking<T>(text: string, f: () => Promise<T>): Promise<T> {
   set({ blocking: text });
   try {
+    await settle();
     return await f();
   } finally {
     set({ blocking: null });
@@ -36,6 +37,7 @@ const mayReplace = new Set<number>();
 export interface SaveExtra { protection?: { user: string | null; owner: string | null; permissions: number }; flatten?: boolean }
 
 export async function save(id: number, as = false, extra: SaveExtra = {}): Promise<boolean> {
+  await settle();
   const t = tabOf(id);
   if (!t || get().blocking) return false;
   const special = !!extra.protection || !!extra.flatten;

@@ -10,6 +10,7 @@ import { copySelection } from "./actions";
 import { AnnotBar } from "./AnnotBar";
 import { markSelection, MARKUP } from "./annots";
 import { SidePanel } from "./SidePanel";
+import { TextBar } from "./TextLayer";
 import { Toolbar } from "./Toolbar";
 import { Viewport } from "./Viewport";
 
@@ -71,7 +72,8 @@ export function Reader({ tab }: { tab: Tab }) {
   return (
     <div className={`reader ${chrome}`}>
       {full && <Toolbar tab={tab} />}
-      {full && annotBar && <AnnotBar tab={tab} />}
+      {full && annotBar && tool !== "edittext" && <AnnotBar tab={tab} />}
+      {full && tool === "edittext" && <TextBar key={tab.id} tab={tab} />}
       <DiskNotice tab={tab} />
       {full && WINDOWS && tab.form === 2 && <div className="notice" role="note"><span className="grow">This is an XFA form. Its fields are shown in a view of their own.</span><Btn small label="Fill in the form…" onClick={() => set({ xfa: tab.id })} /></div>}
       <div className="body">

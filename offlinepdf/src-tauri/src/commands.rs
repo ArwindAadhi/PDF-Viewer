@@ -209,13 +209,13 @@ pub async fn page_text(app: AppHandle, doc: u32, uid: u32) -> Res<TextView> {
 fn text_of(app: &App, doc: u32, uid: u32) -> Res<TextView> {
     let d = app.doc(doc)?;
     let p = d.page(uid)?;
-    let Some(src) = p.src else {
+    if p.src.is_none() {
         return Ok(TextView {
             text: String::new(),
             boxes: vec![],
         });
-    };
-    let t = d.text(&app.engine()?, src, p.index, prio::INTERACTIVE)?;
+    }
+    let t = d.text(&app.engine()?, &d.now(), &p, prio::INTERACTIVE)?;
     Ok(TextView {
         text: t.string(),
         boxes: t
@@ -337,7 +337,7 @@ pub fn search_document(
     let (d, e) = (app.doc(doc)?, app.engine()?);
     let stop: Arc<AtomicBool> = Arc::default();
     lock(&app.cancels).insert(id.clone(), stop.clone());
-    let state = lock(&d.session).state().clone();
+    let state = d.now();
     let total = state.pages.len() as u32;
     let (mut hits, mut found, mut sent) = (vec![], 0, std::time::Instant::now());
     let run = |hits: &mut Vec<Hit>| -> Res<u32> {
@@ -345,9 +345,9 @@ pub fn search_document(
             if stop.load(Ordering::Relaxed) || found >= MAX_HITS {
                 return Ok(i as u32);
             }
-            if let Some(src) = p.src {
+            if p.src.is_some() {
                 // One unreadable page must not end the search.
-                match d.text(&e, src, p.index, prio::INTERACTIVE) {
+                match d.text(&e, &state, p, prio::INTERACTIVE) {
                     Ok(t) => {
                         for m in search::find(&t.chars, &query, options) {
                             let (snippet, a, b) = search::snippet(&t.chars, m);

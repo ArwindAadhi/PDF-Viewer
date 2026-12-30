@@ -133,7 +133,7 @@ pub fn need(e: &Engine, s: &Source, bits: u32, what: &str) -> Res<()> {
     }
     Ok(())
 }
-const MODIFY: u32 = 8;
+pub const MODIFY: u32 = 8;
 pub const COPY: u32 = 16;
 const ANNOTATE: u32 = 32;
 const FILL: u32 = 256;
@@ -154,6 +154,9 @@ fn check_rights(
     }
     if st.meta != old.meta || st.decor != old.decor || st.outline != old.outline {
         need(e, &src[0], MODIFY, "changes")?;
+    }
+    if st.texts != old.texts {
+        need(e, &src[0], MODIFY, "changing its text")?;
     }
     if st.annots != old.annots || st.removed != old.removed {
         need(e, &src[0], ANNOTATE | MODIFY, "annotations")?;
