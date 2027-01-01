@@ -14,7 +14,7 @@ Read, edit, convert, sign and organise PDF files on your own computer. No accoun
 | Type | Desktop app, works offline |
 | Platform | Windows 11, 64-bit |
 | Early versions | Android and macOS, both still 1.0.0-rc.2 and without text editing. Android was not tried on a phone; on a Mac only opening and drawing PDFs was tested |
-| Not available | iPhone, Linux |
+| Not available | iPhone, Mac with Intel chip, Linux |
 | Written in | Rust (Tauri 2), TypeScript (React) |
 | Stage | Release candidate. Keep a copy of important files |
 | Data | Documents stay on the computer |
@@ -47,11 +47,33 @@ Read, edit, convert, sign and organise PDF files on your own computer. No accoun
 
 Every pair with its limits: [docs/FORMAT_SUPPORT_MATRIX.md](docs/FORMAT_SUPPORT_MATRIX.md).
 
-## Install
+## Download and install
 
-1. Download `OfflinePDF_1.0.0-rc.3_x64-setup.exe` from the [release](../../releases/tag/v1.0.0-rc.3).
-2. Run it. The installer is not signed, so Windows may warn about an unknown publisher.
-3. Open "OfflinePDF" from the Start menu, or a PDF with "Open with".
+| Platform | File | Version | Needs | Tested | Missing |
+|---|---|---|---|---|---|
+| Windows | [`OfflinePDF_1.0.0-rc.3_x64-setup.exe`](https://github.com/ArwindAadhi/PDF-Viewer/releases/download/v1.0.0-rc.3/OfflinePDF_1.0.0-rc.3_x64-setup.exe) | 1.0.0-rc.3 | Windows 11, 64-bit | 117 checks in the running app | see [known limits](https://github.com/ArwindAadhi/PDF-Viewer/blob/main/README.md#known-limits) |
+| Mac, early version | [`OfflinePDF_1.0.0-rc.2_mac-arm64.dmg`](https://github.com/ArwindAadhi/PDF-Viewer/releases/download/v1.0.0-rc.3/OfflinePDF_1.0.0-rc.2_mac-arm64.dmg) | 1.0.0-rc.2 | Apple chip (M1 or later), macOS 12 or later | only opening and drawing PDFs, on a Mac with macOS 15 | PDF text editing, certificate signing, XFA forms, fast web view |
+| Android, early version | [`OfflinePDF_1.0.0-rc.2_android-arm64.apk`](https://github.com/ArwindAadhi/PDF-Viewer/releases/download/v1.0.0-rc.3/OfflinePDF_1.0.0-rc.2_android-arm64.apk) | 1.0.0-rc.2 | Android 7 or later, 64-bit ARM (arm64) | only its screens, with simulated touches on a PC; never on a real phone | PDF text editing, certificate signing and checking, XFA forms, fast web view, conversion, text recognition |
+
+Not available: iPhone, Mac with Intel chip, Linux. Keep a copy of important files.
+
+**Windows:** run the installer. It is not signed, so Windows may warn about an unknown publisher.
+
+**Mac:** open the .dmg and drag OfflinePDF to Applications. Apple has not checked the app, so macOS blocks the first start. Try to open it once,
+then go to System Settings > Privacy & Security, scroll to Security, click **Open Anyway** (shown for about an hour after the try) and confirm
+with your password. Do this only if the checksum matches. [Apple's guide](https://support.apple.com/en-us/102445)
+
+**Android:** open the .apk on the phone and allow your browser or file app to install unknown apps when Android asks. Google is introducing
+developer verification, and this app is not registered for it. If your phone blocks the app for that reason, Google's "advanced flow" in the
+developer options allows it after a wait of one day. [Google's explanation](https://developer.android.com/developer-verification/guides/faq)
+
+SHA-256:
+
+```
+e8bb6f0363185a75d96cab7f435b86de13c5561e0bba78f31ec36276e5f1bcdb  OfflinePDF_1.0.0-rc.3_x64-setup.exe
+5f6633b9b2d732c18e779369ff53f8d13932919d2cabbc85396264397f15bd8b  OfflinePDF_1.0.0-rc.2_mac-arm64.dmg
+11964462447e357e65c1e66f02dd422d84c9a99f028a3e1a362ecd8b787eae01  OfflinePDF_1.0.0-rc.2_android-arm64.apk
+```
 
 ## Known limits
 
